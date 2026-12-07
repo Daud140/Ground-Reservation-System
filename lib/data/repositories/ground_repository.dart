@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:hive/hive.dart';
 import '../../core/storage/hive_boxes.dart';
+import '../../core/storage/local_storage_service.dart';
 import '../../features/customer/models/ground_model.dart';
 
 /// Abstract contract for Ground management operations
@@ -17,6 +18,9 @@ abstract class GroundRepository {
     double? maxPrice,
     double? minRating,
   });
+  Future<List<String>> getFavoriteGroundIds();
+  Future<bool> toggleFavorite(String groundId);
+  Future<void> addGroundImage(String groundId, String imageUrl);
 }
 
 /// Offline Hive-persisted Mock implementation for Mid-Term
@@ -101,5 +105,24 @@ class MockGroundRepository implements GroundRepository {
 
       return true;
     }).toList();
+  }
+
+  @override
+  Future<List<String>> getFavoriteGroundIds() async {
+    return LocalStorageService.instance.getFavoriteGroundIds();
+  }
+
+  @override
+  Future<bool> toggleFavorite(String groundId) async {
+    await LocalStorageService.instance.toggleFavorite(groundId);
+    return LocalStorageService.instance.isFavorite(groundId);
+  }
+
+  @override
+  Future<void> addGroundImage(String groundId, String imageUrl) async {
+    final ground = await getGroundById(groundId);
+    if (ground == null) return;
+    final updatedImages = [...ground.images, imageUrl];
+    await updateGround(ground.copyWith(images: updatedImages));
   }
 }

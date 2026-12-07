@@ -58,6 +58,10 @@ class GroundModel {
   final List<String> images;
   final String description;
   final bool isActive;
+  final String surfaceType;
+  final bool weekdayOpen;
+  final bool weekendOpen;
+  final bool peakHourSurcharge;
 
   const GroundModel({
     required this.id,
@@ -75,6 +79,10 @@ class GroundModel {
     required this.images,
     required this.description,
     this.isActive = true,
+    this.surfaceType = 'Artificial Grass 50mm',
+    this.weekdayOpen = true,
+    this.weekendOpen = true,
+    this.peakHourSurcharge = true,
   });
 
   String get primaryImage => images.isNotEmpty ? images.first : 'assets/images/ground_futsal_rawal.jpg';
@@ -96,6 +104,10 @@ class GroundModel {
       'images': images,
       'description': description,
       'isActive': isActive,
+      'surfaceType': surfaceType,
+      'weekdayOpen': weekdayOpen,
+      'weekendOpen': weekendOpen,
+      'peakHourSurcharge': peakHourSurcharge,
     };
   }
 
@@ -119,6 +131,10 @@ class GroundModel {
       images: List<String>.from(json['images'] ?? []),
       description: json['description'] as String? ?? '',
       isActive: json['isActive'] as bool? ?? true,
+      surfaceType: json['surfaceType'] as String? ?? 'Artificial Grass 50mm',
+      weekdayOpen: json['weekdayOpen'] as bool? ?? true,
+      weekendOpen: json['weekendOpen'] as bool? ?? true,
+      peakHourSurcharge: json['peakHourSurcharge'] as bool? ?? true,
     );
   }
 
@@ -138,6 +154,10 @@ class GroundModel {
     List<String>? images,
     String? description,
     bool? isActive,
+    String? surfaceType,
+    bool? weekdayOpen,
+    bool? weekendOpen,
+    bool? peakHourSurcharge,
   }) {
     return GroundModel(
       id: id ?? this.id,
@@ -155,6 +175,10 @@ class GroundModel {
       images: images ?? this.images,
       description: description ?? this.description,
       isActive: isActive ?? this.isActive,
+      surfaceType: surfaceType ?? this.surfaceType,
+      weekdayOpen: weekdayOpen ?? this.weekdayOpen,
+      weekendOpen: weekendOpen ?? this.weekendOpen,
+      peakHourSurcharge: peakHourSurcharge ?? this.peakHourSurcharge,
     );
   }
 }

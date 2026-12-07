@@ -23,6 +23,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
   String _selectedCourt = 'Pitch A (5v5)';
   String? _selectedTimeSlot;
   bool _isBookingLoading = false;
+  Set<String> _bookedSlots = {};
 
   final List<String> _morningSlots = [
     '07:00 AM - 08:00 AM',
@@ -51,6 +52,25 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
     super.initState();
     _selectedDate = DateTime.now();
     _selectedTimeSlot = '08:00 PM - 09:00 PM'; // Pre-selected as shown in UI
+    Future.microtask(_loadBookedSlots);
+  }
+
+  Future<void> _loadBookedSlots() async {
+    try {
+      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      final booked = await ref.read(bookingRepositoryProvider).getBookedSlotsForDate(
+            groundId: widget.groundId,
+            date: dateStr,
+            courtName: _selectedCourt,
+          );
+      if (!mounted) return;
+      setState(() {
+        _bookedSlots = booked;
+        if (_selectedTimeSlot != null && _bookedSlots.contains(_selectedTimeSlot)) {
+          _selectedTimeSlot = null;
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _handleConfirmBooking(GroundModel ground) async {
@@ -90,11 +110,14 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
         createdAt: DateTime.now(),
       );
 
-      await bookingRepo.createBooking(newBooking);
+      final createdBooking = await bookingRepo.createBooking(
+        newBooking,
+        courtName: _selectedCourt,
+      );
 
       if (!mounted) return;
       // Navigate to confirmation screen
-      context.pushReplacement('/customer/ticket/$bookingId', extra: newBooking);
+      context.pushReplacement('/customer/ticket/${createdBooking.id}', extra: createdBooking);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -386,7 +409,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
           final dayNum = DateFormat('dd').format(day);
 
           return GestureDetector(
-            onTap: () => setState(() => _selectedDate = day),
+            onTap: () {
+              setState(() => _selectedDate = day);
+              _loadBookedSlots();
+            },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               width: 58,
@@ -441,7 +467,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
     final isSelected = _selectedCourt == courtName;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _selectedCourt = courtName),
+        onTap: () {
+          setState(() => _selectedCourt = courtName);
+          _loadBookedSlots();
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
@@ -506,8 +535,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
           runSpacing: 10,
           children: slots.map((slot) {
             final isSelected = _selectedTimeSlot == slot;
-            // Mark 09:00 AM as already booked for demonstration
-            final isBooked = slot == '09:00 AM - 10:00 AM';
+            final isBooked = _bookedSlots.contains(slot);
 
             return GestureDetector(
               onTap: isBooked ? null : () => setState(() => _selectedTimeSlot = slot),

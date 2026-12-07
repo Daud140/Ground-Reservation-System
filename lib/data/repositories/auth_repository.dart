@@ -21,6 +21,12 @@ abstract class AuthRepository {
   });
   Future<void> signOut();
   Future<UserModel> quickDemoLogin(UserRole role);
+  Future<void> resetPassword(String email);
+  Future<UserModel> updateProfile({
+    required String name,
+    required String phone,
+    String? avatarUrl,
+  });
 }
 
 /// Offline Hive-persisted and FakeDatabase-backed implementation
@@ -143,5 +149,29 @@ class MockAuthRepository implements AuthRepository {
 
     await _storage.saveCurrentUser(user);
     return user;
+  }
+
+  @override
+  Future<void> resetPassword(String email) async {
+    await Future.delayed(const Duration(milliseconds: 250));
+  }
+
+  @override
+  Future<UserModel> updateProfile({
+    required String name,
+    required String phone,
+    String? avatarUrl,
+  }) async {
+    final current = await getCurrentUser();
+    if (current == null) {
+      throw Exception('No active user session found.');
+    }
+    final updated = current.copyWith(
+      name: name.trim(),
+      phone: phone.trim(),
+      avatarUrl: avatarUrl ?? current.avatarUrl,
+    );
+    await _storage.saveCurrentUser(updated);
+    return updated;
   }
 }

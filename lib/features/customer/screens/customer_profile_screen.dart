@@ -1,14 +1,66 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/services/supabase_storage_service.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../auth/models/user_model.dart';
 import '../../auth/providers/auth_provider.dart';
 
 class CustomerProfileScreen extends ConsumerWidget {
   const CustomerProfileScreen({super.key});
+
+  Future<void> _pickAndUploadAvatar(
+    BuildContext context,
+    WidgetRef ref,
+    UserModel? user,
+  ) async {
+    if (user == null) return;
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    if (picked == null) return;
+
+    try {
+      String? newAvatarUrl;
+      if (SupabaseConfig.isReady) {
+        final bytes = await picked.readAsBytes();
+        final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+        newAvatarUrl = await SupabaseStorageService.instance.uploadAvatar(
+          userId: user.id,
+          bytes: bytes,
+          fileExtension: ext,
+        );
+      } else {
+        newAvatarUrl = picked.path;
+      }
+
+      await ref.read(authProvider.notifier).updateProfile(
+            name: user.name,
+            phone: user.phone,
+            avatarUrl: newAvatarUrl,
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Profile photo updated!'),
+            backgroundColor: AppColors.emerald,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,29 +106,40 @@ class CustomerProfileScreen extends ConsumerWidget {
                           color: AppColors.emeraldContainer,
                           shape: BoxShape.circle,
                           border: Border.all(color: AppColors.emerald, width: 2),
+                          image: (user?.avatarUrl != null && user!.avatarUrl!.startsWith('http'))
+                              ? DecorationImage(
+                                  image: NetworkImage(user.avatarUrl!),
+                                  fit: BoxFit.cover,
+                                )
+                              : null,
                         ),
-                        child: Center(
-                          child: Text(
-                            (user?.name.isNotEmpty == true) ? user!.name[0] : 'A',
-                            style: const TextStyle(
-                              fontSize: 34,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.emeraldDark,
-                            ),
-                          ),
-                        ),
+                        child: (user?.avatarUrl != null && user!.avatarUrl!.startsWith('http'))
+                            ? null
+                            : Center(
+                                child: Text(
+                                  (user?.name.isNotEmpty == true) ? user!.name[0] : 'A',
+                                  style: const TextStyle(
+                                    fontSize: 34,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.emeraldDark,
+                                  ),
+                                ),
+                              ),
                       ),
                       Positioned(
                         bottom: 0,
                         right: 0,
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: const BoxDecoration(
-                            color: AppColors.navy,
-                            shape: BoxShape.circle,
+                        child: GestureDetector(
+                          onTap: () => _pickAndUploadAvatar(context, ref, user),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: const BoxDecoration(
+                              color: AppColors.navy,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.camera_alt, color: Colors.white, size: 14),
                           ),
-                          child: const Icon(Icons.camera_alt, color: Colors.white, size: 14),
                         ),
                       ),
                     ],

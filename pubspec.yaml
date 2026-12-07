@@ -44,6 +44,8 @@ dependencies:
   shimmer: ^4.0.0
   intl: ^0.20.3
   uuid: ^4.6.0
+  supabase_flutter: ^2.8.0
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:

@@ -6,6 +6,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/storage/local_storage_service.dart';
+import 'core/config/supabase_config.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +17,13 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+
+  // Initialize Supabase (if SUPABASE_URL & SUPABASE_ANON_KEY are provided)
+  try {
+    await SupabaseConfig.init();
+  } catch (e, st) {
+    debugPrint('GROUNDZERO: Supabase init fallback: $e\n$st');
+  }
 
   // Initialize Hive storage and seed initial demo data safely
   try {

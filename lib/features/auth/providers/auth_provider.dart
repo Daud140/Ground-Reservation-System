@@ -115,6 +115,34 @@ class AuthNotifier extends Notifier<AuthState> {
       state = const AuthState();
     }
   }
+
+  Future<void> resetPassword(String email) async {
+    final repo = ref.read(authRepositoryProvider);
+    await repo.resetPassword(email);
+  }
+
+  Future<void> updateProfile({
+    required String name,
+    required String phone,
+    String? avatarUrl,
+  }) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      final repo = ref.read(authRepositoryProvider);
+      final updated = await repo.updateProfile(
+        name: name,
+        phone: phone,
+        avatarUrl: avatarUrl,
+      );
+      state = state.copyWith(user: updated, isLoading: false);
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      rethrow;
+    }
+  }
 }
 
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);

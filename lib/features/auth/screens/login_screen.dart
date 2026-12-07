@@ -474,8 +474,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                         // Forgot Password Link
                         TextButton(
-                          onPressed: () {
-                            _showFeedback('Password reset link sent to your registered email.');
+                          onPressed: () async {
+                            final email = _emailController.text.trim();
+                            if (email.isEmpty || !email.contains('@')) {
+                              _showFeedback('Enter your email address first to reset password.', isError: true);
+                              return;
+                            }
+                            try {
+                              await ref.read(authProvider.notifier).resetPassword(email);
+                              if (!mounted) return;
+                              _showFeedback('Password reset link sent to $email.');
+                            } catch (e) {
+                              if (!mounted) return;
+                              _showFeedback(e.toString().replaceFirst('Exception: ', ''), isError: true);
+                            }
                           },
                           style: TextButton.styleFrom(
                             padding: EdgeInsets.zero,
