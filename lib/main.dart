@@ -6,6 +6,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/storage/local_storage_service.dart';
+import 'core/config/supabase_config.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +17,19 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+
+  // Initialize Supabase (if SUPABASE_URL & SUPABASE_ANON_KEY are provided)
+  try {
+    await SupabaseConfig.init();
+  } catch (e, st) {
+    debugPrint('GROUNDZERO: Supabase initialization failed: $e\n$st');
+    runApp(MaterialApp(home: Scaffold(body: SafeArea(child: Center(child: Padding(
+      padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('GroundZero could not start its database connection. Check your connection and try again.'),
+        FilledButton(onPressed: main, child: const Text('Try again')),
+      ])))))));
+    return;
+  }
 
   // Initialize Hive storage and seed initial demo data safely
   try {
@@ -45,22 +59,10 @@ class GroundZeroApp extends ConsumerWidget {
       themeMode: themeMode,
       routerConfig: router,
       builder: (context, child) {
-        final mediaQuery = MediaQuery.of(context);
-        // Rule 7: Clamp system text scale between 0.9 and 1.1 so large system fonts don't break layout
-        final clampedTextScaler = mediaQuery.textScaler.clamp(
-          minScaleFactor: 0.9,
-          maxScaleFactor: 1.1,
-        );
-        return MediaQuery(
-          data: mediaQuery.copyWith(textScaler: clampedTextScaler),
-          // Rule 8: Limit content width on very wide screens (tablets/foldables) using ConstrainedBox with maxWidth around 500 and Center
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: child ?? const SizedBox.shrink(),
-            ),
-          ),
-        );
+        return Center(child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 500),
+          child: child ?? const SizedBox.shrink(),
+        ));
       },
     );
   }

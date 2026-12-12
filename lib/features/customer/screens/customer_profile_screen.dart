@@ -1,3 +1,10 @@
+import 'package:image_picker/image_picker.dart';
+
+import '../../../core/config/supabase_config.dart';
+import '../../../core/services/supabase_storage_service.dart';
+import '../../auth/screens/password_screen.dart';
+import '../../../core/utils/error_handler.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,7 +33,64 @@ class CustomerProfileScreen extends ConsumerStatefulWidget {
 class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
   // Local state for interactive features
   String _rankBadge = 'Pro Striker • Rank 4';
-  String _selectedAvatarEmoji = '⚽';
+  Future<void> _pickAndUploadAvatar(
+    BuildContext context,
+    WidgetRef ref,
+    UserModel? user,
+  ) async {
+    if (user == null || user.isDemo) return;
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+    );
+    if (picked == null || !mounted) return;
+
+    try {
+      String? newAvatarUrl;
+      if (SupabaseConfig.isReady) {
+        final bytes = await picked.readAsBytes();
+        final ext = picked.name.contains('.')
+            ? picked.name.split('.').last
+            : 'jpg';
+        newAvatarUrl = await SupabaseStorageService.instance.uploadAvatar(
+          userId: user.id,
+          bytes: bytes,
+          fileExtension: ext,
+        );
+      } else {
+        newAvatarUrl = picked.path;
+      }
+
+      if (!mounted) return;
+      await ref
+          .read(authProvider.notifier)
+          .updateProfile(
+            name: user.name,
+            phone: user.phone,
+            avatarUrl: newAvatarUrl,
+          );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Profile photo updated!'),
+            backgroundColor: AppColors.emerald,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppErrorHandler.friendlyMessage(e)),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  String _selectedAvatarEmoji = '';
   final int _matchesCount = 16;
   final double _fairPlayScore = 4.9;
 
@@ -121,7 +185,9 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
           children: [
             // User Header Card (Interactive: tap to edit profile)
             InkWell(
-              onTap: () => _openEditProfileDialog(user, isDark),
+              onTap: user?.isDemo == true
+                  ? null
+                  : () => _openEditProfileDialog(user, isDark),
               borderRadius: BorderRadius.circular(20),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -150,37 +216,47 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                             ],
                           ),
                           child: Center(
-                            child: Text(
-                              _selectedAvatarEmoji.isNotEmpty
-                                  ? _selectedAvatarEmoji
-                                  : (user?.name.isNotEmpty == true
-                                        ? user!.name[0]
-                                        : '⚽'),
-                              style: const TextStyle(fontSize: 36),
-                            ),
+                            child:
+                                _selectedAvatarEmoji.isEmpty &&
+                                    user?.avatarUrl?.startsWith('http') == true
+                                ? CircleAvatar(
+                                    radius: 38,
+                                    backgroundImage: NetworkImage(
+                                      user!.avatarUrl!,
+                                    ),
+                                  )
+                                : Text(
+                                    _selectedAvatarEmoji.isNotEmpty
+                                        ? _selectedAvatarEmoji
+                                        : (user?.name.isNotEmpty == true
+                                              ? user!.name[0]
+                                              : '⚽'),
+                                    style: const TextStyle(fontSize: 36),
+                                  ),
                           ),
                         ),
-                        Positioned(
-                          bottom: 0,
-                          right: 0,
-                          child: GestureDetector(
-                            onTap: () => _openAvatarPickerSheet(isDark),
-                            child: Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: AppColors.emerald,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: bgColor, width: 2),
-                              ),
-                              child: const Icon(
-                                Icons.camera_alt,
-                                color: Colors.white,
-                                size: 15,
+                        if (user?.isDemo != true)
+                          Positioned(
+                            bottom: 0,
+                            right: 0,
+                            child: GestureDetector(
+                              onTap: () => _openAvatarPickerSheet(isDark),
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: AppColors.emerald,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: bgColor, width: 2),
+                                ),
+                                child: const Icon(
+                                  Icons.camera_alt,
+                                  color: Colors.white,
+                                  size: 15,
+                                ),
                               ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -287,113 +363,114 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
 
             const SizedBox(height: 20),
 
-            // Dynamic Switch Role Mode Banner (Player vs Ground Owner)
-            Builder(
-              builder: (ctx) {
-                final isCurrentOwner = ref.watch(authProvider).isOwner;
-                return GestureDetector(
-                  onTap: () async {
-                    if (isCurrentOwner) {
-                      _showSnackBar('Switching to Player Mode...');
-                      await ref
-                          .read(authProvider.notifier)
-                          .quickDemoLogin(UserRole.customer);
-                      if (context.mounted) {
-                        context.go(AppRoutes.customerRoot);
+            if (!SupabaseConfig.isReady)
+              // Dynamic Switch Role Mode Banner (Player vs Ground Owner)
+              Builder(
+                builder: (ctx) {
+                  final isCurrentOwner = ref.watch(authProvider).isOwner;
+                  return GestureDetector(
+                    onTap: () async {
+                      if (isCurrentOwner) {
+                        _showSnackBar('Switching to Player Mode...');
+                        await ref
+                            .read(authProvider.notifier)
+                            .quickDemoLogin(UserRole.customer);
+                        if (context.mounted) {
+                          context.go(AppRoutes.customerRoot);
+                        }
+                      } else {
+                        _showSnackBar('Switching to Ground Owner Mode...');
+                        await ref
+                            .read(authProvider.notifier)
+                            .quickDemoLogin(UserRole.owner);
+                        if (context.mounted) {
+                          context.go(AppRoutes.ownerRoot);
+                        }
                       }
-                    } else {
-                      _showSnackBar('Switching to Ground Owner Mode...');
-                      await ref
-                          .read(authProvider.notifier)
-                          .quickDemoLogin(UserRole.owner);
-                      if (context.mounted) {
-                        context.go(AppRoutes.ownerRoot);
-                      }
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: isCurrentOwner
-                          ? const LinearGradient(
-                              colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            )
-                          : const LinearGradient(
-                              colors: [Color(0xFF065F46), Color(0xFF047857)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: isCurrentOwner
+                            ? const LinearGradient(
+                                colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              )
+                            : const LinearGradient(
+                                colors: [Color(0xFF065F46), Color(0xFF047857)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: [
+                          BoxShadow(
+                            color:
+                                (isCurrentOwner
+                                        ? AppColors.navy
+                                        : AppColors.emerald)
+                                    .withValues(alpha: 0.25),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color:
-                              (isCurrentOwner
-                                      ? AppColors.navy
-                                      : AppColors.emerald)
-                                  .withValues(alpha: 0.25),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
+                            child: Icon(
+                              isCurrentOwner
+                                  ? Icons.sports_soccer_rounded
+                                  : Icons.stadium_outlined,
+                              color: Colors.white,
+                              size: 24,
+                            ),
                           ),
-                          child: Icon(
-                            isCurrentOwner
-                                ? Icons.sports_soccer_rounded
-                                : Icons.stadium_outlined,
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isCurrentOwner
+                                      ? 'Switch to Player Mode'
+                                      : 'Switch to Ground Owner Mode',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isCurrentOwner
+                                      ? 'Explore sports turfs & book match slots'
+                                      : 'Manage arenas, slots & incoming bookings',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.arrow_forward_ios_rounded,
                             color: Colors.white,
-                            size: 24,
+                            size: 16,
                           ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isCurrentOwner
-                                    ? 'Switch to Player Mode'
-                                    : 'Switch to Ground Owner Mode',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                isCurrentOwner
-                                    ? 'Explore sports turfs & book match slots'
-                                    : 'Manage arenas, slots & incoming bookings',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
 
             const SizedBox(height: 24),
 
@@ -436,6 +513,17 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
             const SizedBox(height: 16),
 
             // Preferences Group
+            if (SupabaseConfig.isReady && user?.isDemo != true)
+              ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Change password'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        PasswordScreen(client: SupabaseConfig.client),
+                  ),
+                ),
+              ),
             _buildSectionHeader('Preferences & Settings', textColor),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -906,16 +994,20 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                     color: AppColors.emerald,
                   ),
                   label: const Text(
-                    'Simulate Camera Upload',
+                    'Choose profile photo',
                     style: TextStyle(
                       color: AppColors.emerald,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   onPressed: () {
-                    setState(() => _selectedAvatarEmoji = '🌟');
                     Navigator.pop(ctx);
-                    _showSnackBar('Photo uploaded and set as player avatar!');
+                    setState(() => _selectedAvatarEmoji = '');
+                    _pickAndUploadAvatar(
+                      context,
+                      ref,
+                      ref.read(authProvider).user,
+                    );
                   },
                 ),
               ),
@@ -1040,17 +1132,25 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
                 final newName = nameController.text.trim();
                 final newPhone = phoneController.text.trim();
                 if (newName.isNotEmpty) {
-                  final updated =
-                      (user ??
-                              const UserModel(
-                                id: 'customer_sport_demo',
-                                name: '',
-                                email: '',
-                                phone: '',
-                                role: UserRole.customer,
-                              ))
-                          .copyWith(name: newName, phone: newPhone);
-                  await ref.read(authProvider.notifier).updateUser(updated);
+                  if (user == null || user.isDemo) return;
+                  try {
+                    await ref
+                        .read(authProvider.notifier)
+                        .updateProfile(
+                          name: newName,
+                          phone: newPhone,
+                          avatarUrl: user.avatarUrl,
+                        );
+                  } catch (e) {
+                    if (mounted) {
+                      _showSnackBar(
+                        AppErrorHandler.friendlyMessage(e),
+                        isSuccess: false,
+                      );
+                    }
+                    return;
+                  }
+                  if (!mounted) return;
                   setState(() {
                     _rankBadge = selectedRank;
                   });
@@ -2130,12 +2230,11 @@ class _CustomerProfileScreenState extends ConsumerState<CustomerProfileScreen> {
     Color subtextColor, {
     required VoidCallback onTap,
   }) {
-    return Container(
+    return Card(
+      elevation: 0,
       margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-      ),
+      color: bg,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: ListTile(
         onTap: onTap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),

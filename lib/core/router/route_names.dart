@@ -7,6 +7,7 @@ class AppRoutes {
   static const String onboarding = '/onboarding';
   static const String login = '/login';
   static const String roleSelection = '/role-selection';
+  static const String verifyOtp = '/verify-otp';
 
   // Customer Module
   static const String customerRoot = '/customer';
@@ -21,4 +22,5 @@ class AppRoutes {
 
   // Owner Module
   static const String ownerRoot = '/owner';
+  static const String ownerCheckIn = '/owner/check-in';
 }

@@ -57,14 +57,13 @@ class _CustomerBookingsScreenState
         ),
       ),
       body: FutureBuilder<List<BookingModel>>(
-        future: bookingRepo.getAllBookings(),
+        future: bookingRepo.getBookingsForCustomer(currentCustomerId),
         builder: (context, snapshot) {
           final allBookings = snapshot.data ?? [];
           final customerBookings = allBookings
               .where(
                 (b) =>
-                    b.customerId == currentCustomerId ||
-                    b.customerId == 'customer_sport_demo',
+                    b.customerId == currentCustomerId,
               )
               .toList();
 
@@ -229,7 +228,7 @@ class _CustomerBookingsScreenState
                                             );
                                           },
                                         ),
-                                        if (canCancel) ...[
+                                        if (canCancel && authState.user?.isDemo != true) ...[
                                           TextButton.icon(
                                             onPressed: () async {
                                               final confirmed = await showDialog<bool>(

@@ -6,7 +6,11 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/local_storage_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/error_handler.dart';
+import '../../../core/utils/validators.dart';
+import '../../../data/repositories/auth_repository.dart';
 import '../models/user_model.dart';
+import '../widgets/new_password_fields.dart';
 import '../providers/auth_provider.dart';
 import '../../shared/widgets/app_logo.dart';
 import '../../shared/widgets/google_icon.dart';
@@ -26,6 +30,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final _errors = <TextEditingController, String?>{};
+  bool _requestingCode = false;
   late bool _isLoginTab;
   late UserRole _selectedRole;
   late bool _rememberMe;
@@ -33,8 +39,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _nameController = TextEditingController(text: 'Ali Raza');
-  final _phoneController = TextEditingController(text: '03001234567');
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _newPassword = TextEditingController();
+  final _confirmation = TextEditingController();
+
+  bool get _ready =>
+      NewPasswordFields.valid(_newPassword.text, _confirmation.text);
 
   @override
   void initState() {
@@ -42,16 +53,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _isLoginTab = widget.initialIsLogin;
     _selectedRole = widget.initialRole;
     _rememberMe = LocalStorageService.instance.isRememberMe;
-
-    // Default to the customer sport demo credentials for convenience
-    _emailController.text = 'customer@groundzero.sport';
-    _passwordController.text = '123456';
   }
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _newPassword.dispose();
+    _confirmation.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
@@ -59,82 +68,70 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   void _showFeedback(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? AppColors.error : AppTheme.emeraldDark,
         behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         duration: const Duration(seconds: 2),
       ),
     );
   }
 
-  void _fillDemoCredentials(UserRole role) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    setState(() {
-      _isLoginTab = true;
-      if (role == UserRole.customer) {
-        _emailController.text = 'customer@groundzero.sport';
-        _passwordController.text = '123456';
-      } else {
-        _emailController.text = 'owner@groundzero.sport';
-        _passwordController.text = '123456';
-      }
-    });
+  UserRole? _openingDemo;
 
-    // Auto-fill and immediately log in as requested by spec
-    _handleAuthAction();
+  Future<void> _openDemo(UserRole role) async {
+    if (_openingDemo != null ||
+        ref.read(authProvider).isLoading ||
+        _requestingCode) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _openingDemo = role);
+    try {
+      // The router redirects using the role returned by the repository.
+      await ref.read(authProvider.notifier).quickDemoLogin(role);
+      if (!mounted) return;
+      final auth = ref.read(authProvider);
+      if (!auth.isAuthenticated) {
+        _showFeedback(
+          auth.errorMessage ?? 'Unable to open the demo. Try again.',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingDemo = null);
+    }
   }
 
   Future<void> _handleAuthAction() async {
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    final login = _isLoginTab;
+    if (!login && !_ready) return;
+    final password = login ? _passwordController.text : _newPassword.text;
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
 
-    if (!_isLoginTab) {
-      if (name.isEmpty) {
-        _showFeedback('Please enter your full name', isError: true);
-        return;
+    setState(() {
+      _errors.clear();
+      if (!_isLoginTab) {
+        _errors[_nameController] = Validators.validateName(name);
+        _errors[_phoneController] = Validators.validatePhone(phone);
       }
-      if (phone.isEmpty) {
-        _showFeedback('Please enter your phone number', isError: true);
-        return;
-      }
-    }
-
-    if (email.isEmpty) {
-      _showFeedback('Please enter your email address', isError: true);
-      return;
-    }
-    if (!email.contains('@') || !email.contains('.')) {
-      _showFeedback(
-        'Please enter a valid email address (e.g. user@groundzero.sport)',
-        isError: true,
-      );
-      return;
-    }
-
-    if (password.isEmpty) {
-      _showFeedback('Please enter your password', isError: true);
-      return;
-    }
-    if (password.length < 6) {
-      _showFeedback(
-        'Password must be at least 6 characters long',
-        isError: true,
-      );
-      return;
-    }
+      _errors[_emailController] = Validators.validateEmail(email);
+      _errors[_passwordController] = _isLoginTab
+          ? Validators.validateLoginPassword(password)
+          : Validators.validateStrongPassword(password);
+    });
+    if (_errors.values.any((message) => message != null)) return;
 
     // Save remember me preference
     await LocalStorageService.instance.setRememberMe(_rememberMe);
 
+    if (!mounted || login != _isLoginTab) return;
     try {
-      if (_isLoginTab) {
+      if (login) {
         // Authenticate with entered credentials
         await ref.read(authProvider.notifier).signIn(email, password);
       } else {
@@ -155,34 +152,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       // CRITICAL REQUIREMENT: Route by the role stored in the account,
       // not by any transient button tapped.
       final auth = ref.read(authProvider);
-      final targetRoute = auth.isOwner
-          ? AppRoutes.ownerRoot
-          : AppRoutes.customerRoot;
-      try {
-        context.go(targetRoute);
-      } catch (_) {
-        // Safe fallback if running in standalone test environment without GoRouter
+      if (auth.isOwner) {
+        context.go(AppRoutes.ownerRoot);
+      } else {
+        context.go(AppRoutes.customerRoot);
       }
+    } on OtpVerificationRequiredException catch (e) {
+      if (!mounted) return;
+      _showFeedback('Check your inbox for the latest verification code.');
+      context.push(
+        '${AppRoutes.verifyOtp}?email=${Uri.encodeComponent(e.email)}',
+      );
     } catch (e) {
       if (!mounted) return;
-      _showFeedback(
-        e.toString().replaceFirst('Exception: ', ''),
-        isError: true,
-      );
+      _showFeedback(AppErrorHandler.friendlyMessage(e), isError: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
+
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = Theme.of(context).cardColor;
-    final textColor = isDark ? Colors.white : AppTheme.navy;
-    final subtextColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final borderColor = isDark ? AppColors.borderDark : AppTheme.borderLight;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -215,37 +206,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Flexible(
-                          child: GroundZeroLogo(
-                            size: 28,
-                            isDark: true,
-                            textColor: Colors.white,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(
-                              AppTheme.pillRadius,
-                            ),
-                          ),
-                          child: const Text(
-                            'Arena & Turf OS',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
+                    const GroundZeroLogo(
+                      size: 28,
+                      isDark: true,
+                      textColor: Colors.white,
                     ),
                     const SizedBox(height: 24),
                     Text(
@@ -358,7 +322,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: textColor,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -415,72 +379,92 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Password Field
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Password',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: textColor,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _passwordController,
-                          obscureText: _obscurePassword,
-                          style: TextStyle(fontSize: 14, color: textColor),
-                          decoration: InputDecoration(
-                            hintText: '••••••••',
-                            hintStyle: TextStyle(color: subtextColor),
-                            prefixIcon: Icon(
-                              Icons.lock_outline_rounded,
-                              size: 20,
-                              color: subtextColor,
+                    if (!_isLoginTab)
+                      NewPasswordFields(
+                        password: _newPassword,
+                        confirmation: _confirmation,
+                        enabled: !authState.isLoading,
+                      )
+                    else
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Password',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
+                          ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: _passwordController,
+                            onChanged: (_) => setState(
+                              () => _errors.remove(_passwordController),
+                            ),
+                            obscureText: _obscurePassword,
+                            autofillHints: [
+                              _isLoginTab
+                                  ? AutofillHints.password
+                                  : AutofillHints.newPassword,
+                            ],
+                            decoration: InputDecoration(
+                              errorText: _errors[_passwordController],
+                              errorMaxLines: 4,
+                              hintText: '••••••••',
+                              prefixIcon: const Icon(
+                                Icons.lock_outline_rounded,
                                 size: 20,
-                                color: subtextColor,
                               ),
-                              onPressed: () {
-                                setState(
-                                  () => _obscurePassword = !_obscurePassword,
-                                );
-                              },
-                            ),
-                            filled: true,
-                            fillColor: isDark
-                                ? AppColors.surfaceSecondaryDark
-                                : AppColors.surfaceSecondaryLight,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(color: borderColor),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(color: borderColor),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                color: AppTheme.emerald,
-                                width: 2,
+                              suffixIcon: IconButton(
+                                tooltip: _obscurePassword
+                                    ? 'Show password'
+                                    : 'Hide password',
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 20,
+                                  color: AppColors.textMutedLight,
+                                ),
+                                onPressed: () {
+                                  setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  );
+                                },
+                              ),
+                              filled: true,
+                              fillColor: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(
+                                  color: AppTheme.borderLight,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(
+                                  color: AppTheme.borderLight,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(
+                                  color: AppTheme.emerald,
+                                  width: 2,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
 
                     // Remember Me & Forgot Password Row (for Log In)
                     if (_isLoginTab) ...[
@@ -511,8 +495,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(5),
                                     ),
-                                    side: BorderSide(
-                                      color: borderColor,
+                                    side: const BorderSide(
+                                      color: AppTheme.borderLight,
                                       width: 1.5,
                                     ),
                                     onChanged: (val) {
@@ -523,12 +507,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  'Remember me',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: textColor,
+                                Flexible(
+                                  child: Text(
+                                    'Remember me',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -537,17 +525,51 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                           // Forgot Password Link
                           TextButton(
-                            onPressed: () {
-                              _showFeedback(
-                                'Password reset link sent to your registered email.',
-                              );
-                            },
+                            onPressed: authState.isLoading || _requestingCode
+                                ? null
+                                : () async {
+                                    final email = _emailController.text.trim();
+                                    if (Validators.validateEmail(email) !=
+                                        null) {
+                                      _showFeedback(
+                                        'Enter your email address first to reset password.',
+                                        isError: true,
+                                      );
+                                      return;
+                                    }
+                                    setState(() => _requestingCode = true);
+                                    try {
+                                      await ref
+                                          .read(authProvider.notifier)
+                                          .resetPassword(email);
+                                      if (!context.mounted) return;
+                                      context.push(
+                                        Uri(
+                                          path: AppRoutes.verifyOtp,
+                                          queryParameters: {
+                                            'email': email,
+                                            'flow': 'recovery',
+                                          },
+                                        ).toString(),
+                                      );
+                                    } catch (e) {
+                                      if (!mounted) return;
+                                      _showFeedback(
+                                        AppErrorHandler.friendlyMessage(e),
+                                        isError: true,
+                                      );
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() => _requestingCode = false);
+                                      }
+                                    }
+                                  },
                             style: TextButton.styleFrom(
                               padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
+                              minimumSize: const Size(48, 48),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            child: const Text(
+                            child: Text(
                               'Forgot password?',
                               style: TextStyle(
                                 color: AppTheme.emeraldDark,
@@ -563,64 +585,69 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: 22),
 
                     // Primary Gradient Action Button
-                    GradientButton(
-                      text: _isLoginTab ? 'Log In' : 'Sign Up',
-                      isLoading: authState.isLoading,
-                      onPressed: _handleAuthAction,
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _newPassword,
+                        _confirmation,
+                      ]),
+                      builder: (context, child) => GradientButton(
+                        text: _isLoginTab ? 'Log In' : 'Create account',
+                        isLoading: authState.isLoading && _openingDemo == null,
+                        onPressed:
+                            !authState.isLoading && (_isLoginTab || _ready)
+                            ? _handleAuthAction
+                            : null,
+                      ),
                     ),
 
                     const SizedBox(height: 20),
 
                     // Divider with "Or continue with"
-                    Row(
-                      children: [
-                        Expanded(child: Divider(color: borderColor)),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Text(
-                            'Or continue with',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: subtextColor,
-                            ),
-                          ),
-                        ),
-                        Expanded(child: Divider(color: borderColor)),
-                      ],
-                    ),
-
+                    const Divider(color: AppTheme.borderLight),
                     const SizedBox(height: 18),
 
-                    // "Continue with Google" Button (UI Only -> Coming Soon Snackbar)
                     OutlinedButton(
-                      onPressed: () {
-                        _showFeedback(
-                          'Google Sign-in coming soon in next release.',
-                        );
-                      },
+                      onPressed: authState.isLoading
+                          ? null
+                          : () async {
+                              try {
+                                await ref
+                                    .read(authProvider.notifier)
+                                    .signInWithGoogle();
+                              } catch (error) {
+                                if (mounted) {
+                                  _showFeedback(
+                                    AppErrorHandler.friendlyMessage(error),
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            },
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(double.infinity, 52),
-                        side: BorderSide(color: borderColor, width: 1.2),
+                        side: const BorderSide(
+                          color: AppTheme.borderLight,
+                          width: 1.2,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(
                             AppTheme.buttonRadius,
                           ),
                         ),
-                        backgroundColor: cardColor,
+                        backgroundColor: Colors.white,
                       ),
-                      child: Row(
+                      child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const GoogleLogoWidget(size: 20),
-                          const SizedBox(width: 12),
+                          GoogleLogoWidget(size: 20),
+                          SizedBox(width: 12),
                           Flexible(
                             child: Text(
                               'Continue with Google',
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: textColor,
+                                color: AppTheme.navy,
                                 fontWeight: FontWeight.w700,
                                 fontSize: 14,
                               ),
@@ -632,104 +659,84 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                     const SizedBox(height: 24),
 
-                    // "Fast Preview Demo" Box with Two Chips (Customer and Arena Owner)
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: cardColor,
+                        color: Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(
                           AppTheme.cardRadius,
                         ),
-                        border: Border.all(color: borderColor, width: 1.2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: isDark ? 0.2 : 0.04,
-                            ),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                        border: Border.all(color: AppTheme.borderLight),
                       ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.emeraldContainer,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Icon(
-                                  Icons.bolt_rounded,
-                                  color: AppTheme.emeraldDark,
-                                  size: 16,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Fast Preview Demo',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                    color: textColor,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
                           Text(
-                            'Tap a role to auto-fill verified test credentials:',
-                            style: TextStyle(fontSize: 12, color: subtextColor),
+                            'Explore GroundZero',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                          const SizedBox(height: 12),
-
-                          // Two chips: Customer and Arena Owner (Responsive Wrap)
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              _buildDemoChip(
-                                label: 'Customer',
-                                icon: Icons.person_rounded,
-                                color: AppTheme.emerald,
-                                chipBg: isDark
-                                    ? AppColors.surfaceSecondaryDark
-                                    : Colors.white,
-                                onTap: () =>
-                                    _fillDemoCredentials(UserRole.customer),
-                              ),
-                              _buildDemoChip(
-                                label: 'Arena Owner',
-                                icon: Icons.stadium_rounded,
-                                color: isDark ? AppColors.lime : AppTheme.navy,
-                                chipBg: isDark
-                                    ? AppColors.surfaceSecondaryDark
-                                    : Colors.white,
-                                onTap: () =>
-                                    _fillDemoCredentials(UserRole.owner),
-                              ),
-                            ],
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Sample data only. No real reservations or payments.',
+                            style: TextStyle(
+                              color: AppColors.textSecondaryLight,
+                            ),
                           ),
+                          for (final role in UserRole.values) ...[
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 50),
+                                foregroundColor: AppTheme.emeraldDark,
+                                backgroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              onPressed:
+                                  authState.isLoading ||
+                                      authState.restoring ||
+                                      _openingDemo != null ||
+                                      _requestingCode
+                                  ? null
+                                  : () => _openDemo(role),
+                              icon: _openingDemo == role
+                                  ? const SizedBox.square(
+                                      dimension: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Icon(
+                                      role == UserRole.owner
+                                          ? Icons.stadium_outlined
+                                          : Icons.person_outline,
+                                    ),
+                              label: Text(
+                                role == UserRole.owner
+                                    ? 'Try demo as Arena Owner'
+                                    : 'Try demo as Customer',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-
                     const SizedBox(height: 18),
 
                     // Return to Role Selection Link
                     Center(
                       child: TextButton(
                         onPressed: () => context.go(AppRoutes.roleSelection),
-                        child: Text(
+                        child: const Text(
                           'Change Onboarding Role Selection',
                           style: TextStyle(
-                            color: subtextColor,
+                            color: AppColors.textSecondaryLight,
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
@@ -752,13 +759,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     required IconData icon,
   }) {
     final isSelected = _selectedRole == role;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? Colors.white : AppTheme.navy;
-    final subtextColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final borderColor = isDark ? AppColors.borderDark : AppTheme.borderLight;
-
     return GestureDetector(
       onTap: () => setState(() => _selectedRole = role),
       child: AnimatedContainer(
@@ -767,12 +767,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         decoration: BoxDecoration(
           color: isSelected
               ? AppTheme.emeraldContainer
-              : (isDark
-                    ? AppColors.surfaceSecondaryDark
-                    : AppColors.surfaceSecondaryLight),
+              : Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? AppTheme.emerald : borderColor,
+            color: isSelected ? AppTheme.emerald : AppTheme.borderLight,
             width: isSelected ? 1.5 : 1,
           ),
         ),
@@ -782,7 +780,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             Icon(
               icon,
               size: 16,
-              color: isSelected ? AppTheme.emeraldDark : subtextColor,
+              color: isSelected
+                  ? AppTheme.emeraldDark
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -792,54 +792,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: isSelected ? AppTheme.emeraldDark : textColor,
+                  color: isSelected
+                      ? AppTheme.emeraldDark
+                      : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDemoChip({
-    required String label,
-    required IconData icon,
-    required Color color,
-    required Color chipBg,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: chipBg,
-      borderRadius: BorderRadius.circular(AppTheme.pillRadius),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppTheme.pillRadius),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppTheme.pillRadius),
-            border: Border.all(color: color.withValues(alpha: 0.3), width: 1.2),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -852,13 +811,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     required IconData icon,
     TextInputType keyboardType = TextInputType.text,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? Colors.white : AppTheme.navy;
-    final subtextColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final borderColor = isDark ? AppColors.borderDark : AppTheme.borderLight;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -867,33 +819,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: textColor,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
         const SizedBox(height: 6),
         TextField(
           controller: controller,
-          style: TextStyle(fontSize: 14, color: textColor),
+          onChanged: (_) => setState(() => _errors.remove(controller)),
           keyboardType: keyboardType,
+          autofillHints: [
+            keyboardType == TextInputType.emailAddress
+                ? AutofillHints.email
+                : keyboardType == TextInputType.phone
+                ? AutofillHints.telephoneNumber
+                : AutofillHints.name,
+          ],
           decoration: InputDecoration(
+            errorText: _errors[controller],
+            errorMaxLines: 4,
             hintText: hintText,
-            hintStyle: TextStyle(color: subtextColor),
-            prefixIcon: Icon(icon, size: 20, color: subtextColor),
+            prefixIcon: Icon(icon, size: 20),
             filled: true,
-            fillColor: isDark
-                ? AppColors.surfaceSecondaryDark
-                : AppColors.surfaceSecondaryLight,
+            fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 14,
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: borderColor),
+              borderSide: const BorderSide(color: AppTheme.borderLight),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: borderColor),
+              borderSide: const BorderSide(color: AppTheme.borderLight),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),

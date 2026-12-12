@@ -21,11 +21,13 @@ class _OwnerBookingRequestsScreenState
   int _selectedFilterIndex =
       0; // 0: All, 1: Pending, 2: Confirmed, 3: Completed
 
-  Future<void> _updateStatus(
-    String bookingId,
-    BookingStatus newStatus, [
-    double? price,
-  ]) async {
+  Future<void> _updateStatus(String bookingId, BookingStatus newStatus, [double? price]) async {
+    if (ref.read(authProvider).user?.isDemo == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Demo data is read only. Sign in with your own account to make changes.')),
+      );
+      return;
+    }
     final bookingRepo = ref.read(bookingRepositoryProvider);
     await bookingRepo.updateBookingStatus(bookingId, newStatus);
 
@@ -103,7 +105,7 @@ class _OwnerBookingRequestsScreenState
         ),
       ),
       body: FutureBuilder<List<BookingModel>>(
-        future: bookingRepo.getAllBookings(),
+        future: bookingRepo.getBookingsForOwner(ownerId),
         builder: (context, snapshot) {
           final allBookings = (snapshot.data ?? [])
               .where((b) => b.ownerId == ownerId)

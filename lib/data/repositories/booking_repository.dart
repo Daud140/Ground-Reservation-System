@@ -11,16 +11,18 @@ abstract class BookingRepository {
   Future<List<BookingModel>> getAllBookings();
   Future<List<BookingModel>> getBookingsForCustomer(String customerId);
   Future<List<BookingModel>> getBookingsForOwner(String ownerId);
-  Future<List<BookingModel>> getBookingsForGroundAndDate(
-    String groundId,
-    String date,
-  );
+  Future<List<BookingModel>> getBookingsForGroundAndDate(String groundId, String date);
+  Future<Set<String>> getBookedSlotsForDate({
+    required String groundId,
+    required String date,
+    String? courtName,
+  });
   Future<bool> isSlotAvailable({
     required String groundId,
     required String date,
     required String timeSlot,
   });
-  Future<BookingModel> createBooking(BookingModel booking);
+  Future<BookingModel> createBooking(BookingModel booking, {String courtName = 'Pitch A (5v5)'});
   Future<void> updateBookingStatus(String bookingId, BookingStatus newStatus);
   Future<void> cancelBooking(String bookingId);
   Future<double> getOwnerRevenue(String ownerId);
@@ -82,6 +84,21 @@ class MockBookingRepository implements BookingRepository {
   }
 
   @override
+  Future<Set<String>> getBookedSlotsForDate({
+    required String groundId,
+    required String date,
+    String? courtName,
+  }) async {
+    final bookings = await getBookingsForGroundAndDate(groundId, date);
+    return bookings
+        .where((b) =>
+            b.status == BookingStatus.pending ||
+            b.status == BookingStatus.confirmed)
+        .map((b) => b.timeSlot)
+        .toSet();
+  }
+
+  @override
   Future<bool> isSlotAvailable({
     required String groundId,
     required String date,
@@ -99,7 +116,7 @@ class MockBookingRepository implements BookingRepository {
   }
 
   @override
-  Future<BookingModel> createBooking(BookingModel booking) async {
+  Future<BookingModel> createBooking(BookingModel booking, {String courtName = 'Pitch A (5v5)'}) async {
     // 1. Strict Double Booking Validation Check
     final available = await isSlotAvailable(
       groundId: booking.groundId,

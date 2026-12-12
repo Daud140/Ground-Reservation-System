@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../auth/widgets/demo_bar.dart';
 import '../../../core/constants/app_colors.dart';
 import 'owner_dashboard_screen.dart';
 import 'owner_booking_requests_screen.dart';
@@ -42,7 +43,9 @@ class _OwnerMainShellState extends State<OwnerMainShell> {
     ];
 
     return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: screens),
+      body: DemoBar(
+        child: IndexedStack(index: _currentIndex, children: screens),
+      ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: navBg,
@@ -93,30 +96,42 @@ class _OwnerMainShellState extends State<OwnerMainShell> {
         ? const Color(0xFF94A3B8)
         : AppColors.textSecondaryLight;
 
-    return GestureDetector(
-      onTap: () => _onTabSelected(index),
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? selectedBg : Colors.transparent,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 22, color: isSelected ? selectedFg : unselectedFg),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                color: isSelected ? selectedFg : unselectedFg,
-              ),
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: isSelected,
+        child: GestureDetector(
+          onTap: () => _onTabSelected(index),
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+            decoration: BoxDecoration(
+              color: isSelected ? selectedBg : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
             ),
-          ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 22,
+                  color: isSelected ? selectedFg : unselectedFg,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+                    color: isSelected ? selectedFg : unselectedFg,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

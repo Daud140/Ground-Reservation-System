@@ -40,7 +40,7 @@ class AppColors {
   // Typography / Text Colors
   static const Color textPrimaryLight = Color(0xFF0F172A);
   static const Color textSecondaryLight = Color(0xFF64748B);
-  static const Color textMutedLight = Color(0xFF94A3B8);
+  static const Color textMutedLight = Color(0xFF526277);
 
   static const Color textPrimaryDark = Color(0xFFF8FAFC);
   static const Color textSecondaryDark = Color(0xFF94A3B8);

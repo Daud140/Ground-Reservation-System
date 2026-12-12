@@ -21,7 +21,7 @@ class AppTheme {
   // CORE BRAND COLORS
   // ---------------------------------------------------------------------------
   static const Color emerald = Color(0xFF10B981);
-  static const Color emeraldDark = Color(0xFF059669);
+  static const Color emeraldDark = Color(0xFF04734F);
   static const Color emeraldDeep = Color(0xFF064E3B);
   static const Color emeraldLight = Color(0xFF34D399);
   static const Color emeraldContainer = Color(0xFFD1FAE5);
@@ -42,9 +42,9 @@ class AppTheme {
   // ---------------------------------------------------------------------------
   // GRADIENTS (Emerald to Lime & Deep Turf Sports Gradients)
   // ---------------------------------------------------------------------------
-  /// Emerald-to-Lime vibrant gradient for primary actions and accents
+  /// Dark emerald stops preserve contrast under white button labels.
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF047857), Color(0xFF10B981), Color(0xFF84CC16)],
+    colors: [Color(0xFF064E3B), Color(0xFF066447), Color(0xFF04734F)],
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
   );
