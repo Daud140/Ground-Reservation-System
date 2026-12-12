@@ -8,7 +8,21 @@ import '../demo/demo_data.dart';
 
 import '../demo/fake_database.dart';
 
+/// Thrown by SupabaseAuthRepository.signUp when email OTP confirmation is required.
+class OtpVerificationRequiredException implements Exception {
+  final String email;
+  const OtpVerificationRequiredException(this.email);
+
+  @override
+  String toString() => 'Please verify the 6-digit code sent to $email.';
+}
+
 /// Abstract contract for Authentication operations
+abstract interface class GoogleAuthRepository {
+  Future<UserModel> signInWithGoogle();
+  Future<UserModel> setInitialRole(UserRole role);
+}
+
 abstract class AuthRepository {
   Future<UserModel?> getCurrentUser();
   Future<UserModel> signIn({required String email, required String password});
@@ -19,8 +33,19 @@ abstract class AuthRepository {
     required String password,
     required UserRole role,
   });
+  Future<UserModel> verifySignupOtp({
+    required String email,
+    required String token,
+  });
+  Future<void> resendSignupOtp({required String email});
   Future<void> signOut();
   Future<UserModel> quickDemoLogin(UserRole role);
+  Future<void> resetPassword(String email);
+  Future<UserModel> updateProfile({
+    required String name,
+    required String phone,
+    String? avatarUrl,
+  });
 }
 
 /// Offline Hive-persisted and FakeDatabase-backed implementation
@@ -127,6 +152,25 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<UserModel> verifySignupOtp({
+    required String email,
+    required String token,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 250));
+    final user = FakeDatabase.instance.findByEmail(email);
+    if (user == null) {
+      throw Exception('Account not found for $email.');
+    }
+    await _storage.saveCurrentUser(user);
+    return user;
+  }
+
+  @override
+  Future<void> resendSignupOtp({required String email}) async {
+    await Future.delayed(const Duration(milliseconds: 250));
+  }
+
+  @override
   Future<void> signOut() async {
     await _storage.clearSession();
   }
@@ -143,5 +187,30 @@ class MockAuthRepository implements AuthRepository {
 
     await _storage.saveCurrentUser(user);
     return user;
+  }
+
+  @override
+  Future<void> resetPassword(String email) async {
+    await Future.delayed(const Duration(milliseconds: 250));
+  }
+
+  @override
+  Future<UserModel> updateProfile({
+    required String name,
+    required String phone,
+    String? avatarUrl,
+  }) async {
+    final current = await getCurrentUser();
+    if (current == null) {
+      throw Exception('No active user session found.');
+    }
+    if (current.isDemo) throw Exception('Demo profiles are read only.');
+    final updated = current.copyWith(
+      name: name.trim(),
+      phone: phone.trim(),
+      avatarUrl: avatarUrl ?? current.avatarUrl,
+    );
+    await _storage.saveCurrentUser(updated);
+    return updated;
   }
 }

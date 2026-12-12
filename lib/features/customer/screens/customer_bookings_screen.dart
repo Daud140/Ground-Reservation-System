@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/repositories/repository_providers.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../booking/models/booking_model.dart';
 
 class CustomerBookingsScreen extends ConsumerStatefulWidget {
@@ -18,6 +19,7 @@ class _CustomerBookingsScreenState extends ConsumerState<CustomerBookingsScreen>
   @override
   Widget build(BuildContext context) {
     final bookingRepo = ref.watch(bookingRepositoryProvider);
+    final user = ref.watch(authProvider).user;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -34,7 +36,9 @@ class _CustomerBookingsScreenState extends ConsumerState<CustomerBookingsScreen>
         ),
       ),
       body: FutureBuilder<List<BookingModel>>(
-        future: bookingRepo.getAllBookings(),
+        future: user != null
+            ? bookingRepo.getBookingsForCustomer(user.id)
+            : bookingRepo.getAllBookings(),
         builder: (context, snapshot) {
           final allBookings = snapshot.data ?? [];
           final filteredBookings = allBookings.where((b) {
@@ -129,7 +133,7 @@ class _CustomerBookingsScreenState extends ConsumerState<CustomerBookingsScreen>
                                     ),
                                     Row(
                                       children: [
-                                        if (canCancel) ...[
+                                        if (canCancel && user?.isDemo != true) ...[
                                           TextButton.icon(
                                             onPressed: () async {
                                               final confirmed = await showDialog<bool>(

@@ -21,6 +21,19 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
   bool _isDescriptionExpanded = false;
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(() async {
+      try {
+        final favs = await ref.read(groundRepositoryProvider).getFavoriteGroundIds();
+        if (mounted) {
+          setState(() => _isFavorite = favs.contains(widget.groundId));
+        }
+      } catch (_) {}
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final groundRepo = ref.watch(groundRepositoryProvider);
     final reviewRepo = ref.watch(reviewRepositoryProvider);
@@ -57,11 +70,17 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                       children: [
                         AspectRatio(
                           aspectRatio: 16 / 10,
-                          child: Image.asset(
-                            ground.primaryImage,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
+                          child: ground.primaryImage.startsWith('http')
+                              ? Image.network(
+                                  ground.primaryImage,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                )
+                              : Image.asset(
+                                  ground.primaryImage,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                ),
                         ),
                         // Top gradient overlay for button visibility
                         Container(
@@ -99,7 +118,17 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                                     _buildCircleButton(
                                       icon: _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                                       iconColor: _isFavorite ? Colors.red : Colors.white,
-                                      onTap: () => setState(() => _isFavorite = !_isFavorite),
+                                      onTap: () async {
+                                        try {
+                                          final next = await groundRepo.toggleFavorite(ground.id);
+                                          if (mounted) setState(() => _isFavorite = next);
+                                        } catch (e) {
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                                          );
+                                        }
+                                      },
                                     ),
                                   ],
                                 ),

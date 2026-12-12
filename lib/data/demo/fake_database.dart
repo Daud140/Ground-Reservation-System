@@ -20,9 +20,9 @@ class FakeDatabase {
     addUser(
       user: const UserModel(
         id: 'customer_sport_demo',
-        name: 'Ali Raza',
+        name: 'Demo Customer',
         email: 'customer@groundzero.sport',
-        phone: '+92 300 1234567',
+        phone: '',
         role: UserRole.customer,
       ),
       password: '123456',
@@ -31,9 +31,9 @@ class FakeDatabase {
     addUser(
       user: const UserModel(
         id: 'owner_sport_demo',
-        name: 'Hamza Malik',
+        name: 'Demo Owner',
         email: 'owner@groundzero.sport',
-        phone: '+92 333 5123456',
+        phone: '',
         role: UserRole.owner,
       ),
       password: '123456',

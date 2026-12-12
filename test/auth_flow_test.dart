@@ -1,4 +1,11 @@
+import 'dart:typed_data';
+import 'package:hive/hive.dart';
+import 'package:ground_zero/core/storage/hive_boxes.dart';
+import 'package:ground_zero/core/storage/local_storage_service.dart';
 import 'package:flutter/material.dart';
+import 'package:ground_zero/core/router/app_router.dart';
+import 'package:ground_zero/core/router/route_names.dart';
+import 'package:ground_zero/features/auth/providers/auth_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ground_zero/core/theme/app_theme.dart';
@@ -7,8 +14,37 @@ import 'package:ground_zero/features/auth/models/user_model.dart';
 import 'package:ground_zero/features/auth/screens/onboarding_screen.dart';
 import 'package:ground_zero/features/auth/screens/role_selection_screen.dart';
 import 'package:ground_zero/features/auth/screens/login_screen.dart';
+import 'package:ground_zero/features/auth/screens/otp_verification_screen.dart';
+
+class _RestoredAuth extends AuthNotifier {
+  _RestoredAuth(this.role);
+  final UserRole role;
+
+  @override
+  AuthState build() => AuthState(user: UserModel(id: 'test', email: 'test@example.invalid',
+      name: 'Player', phone: '', role: role));
+}
 
 void main() {
+  for (final role in UserRole.values) {
+    testWidgets('A restored ${role.name} session cannot enter the other role’s home', (tester) async {
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith(() => _RestoredAuth(role)),
+      ]);
+      addTearDown(container.dispose);
+      final router = container.read(appRouterProvider);
+      await tester.pumpWidget(UncontrolledProviderScope(container: container, child: MaterialApp.router(routerConfig: router)));
+      await tester.pump();
+      final own = role == UserRole.owner ? AppRoutes.ownerRoot : AppRoutes.customerRoot;
+      final other = role == UserRole.owner ? AppRoutes.customerRoot : AppRoutes.ownerRoot;
+      expect(router.routerDelegate.currentConfiguration.uri.path, own);
+      router.go(other);
+      await tester.pump();
+      expect(router.routerDelegate.currentConfiguration.uri.path, own);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+  }
   setUp(() {
     FakeDatabase.instance.init();
   });
@@ -99,7 +135,7 @@ void main() {
   });
 
   group('Login & Sign Up Screen Widget Tests', () {
-    testWidgets('Renders toggle, remember me, forgot password, Google button, and fast preview chips',
+    testWidgets('Renders toggle, remember me, forgot password, Google button, and one-tap demo buttons',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(400, 1100);
       tester.view.devicePixelRatio = 1.0;
@@ -124,36 +160,47 @@ void main() {
       expect(find.text('Forgot password?'), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
 
-      // Fast Preview Demo box
-      expect(find.text('Fast Preview Demo'), findsOneWidget);
-      expect(find.text('Customer'), findsOneWidget);
-      expect(find.text('Arena Owner'), findsOneWidget);
+      expect(find.text('Try demo as Customer'), findsOneWidget);
+      expect(find.text('Try demo as Arena Owner'), findsOneWidget);
 
-      // Tap Arena Owner demo chip
-      final ownerChip = find.text('Arena Owner');
-      await tester.ensureVisible(ownerChip);
-      await tester.tap(ownerChip);
-      await tester.pumpAndSettle();
-
-      // Check filled email
-      expect(find.text('owner@groundzero.sport'), findsOneWidget);
-
-      // Tap Customer demo chip
-      final customerChip = find.text('Customer');
-      await tester.ensureVisible(customerChip);
-      await tester.tap(customerChip);
-      await tester.pumpAndSettle();
-
-      // Check filled email
-      expect(find.text('customer@groundzero.sport'), findsOneWidget);
-
-      // Tap Continue with Google -> triggers coming soon snackbar
       final googleBtn = find.text('Continue with Google');
       await tester.ensureVisible(googleBtn);
       await tester.tap(googleBtn);
       await tester.pump();
       expect(find.byType(SnackBar), findsOneWidget);
     });
+
+    for (final role in UserRole.values) {
+      testWidgets('One tap opens the ${role.name} demo, persists it and exits', (tester) async {
+        await Hive.openBox(HiveBoxes.settingsBox, bytes: Uint8List(0));
+        addTearDown(Hive.close);
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        final router = container.read(appRouterProvider);
+        await tester.pumpWidget(UncontrolledProviderScope(container: container,
+          child: MaterialApp.router(routerConfig: router)));
+        await tester.pumpAndSettle();
+        router.go(AppRoutes.login);
+        await tester.pumpAndSettle();
+        final button = find.text(role == UserRole.owner ? 'Try demo as Arena Owner' : 'Try demo as Customer');
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pump();
+        expect(container.read(authProvider).isLoading, isTrue);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        expect(container.read(authProvider).user?.role, role);
+        expect(LocalStorageService.instance.getCurrentUser()?.isDemo, isTrue);
+        expect(router.routerDelegate.currentConfiguration.uri.path, role == UserRole.owner ? AppRoutes.ownerRoot : AppRoutes.customerRoot);
+        expect(find.text('Exit demo'), findsOneWidget);
+        await tester.tap(find.text('Exit demo'));
+        await tester.pumpAndSettle();
+        expect(container.read(authProvider).user, isNull);
+        expect(LocalStorageService.instance.getCurrentUser(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+      });
+    }
 
     testWidgets('Toggles between Log In and Sign Up tabs smoothly', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(400, 1100);
@@ -180,6 +227,37 @@ void main() {
       expect(find.text('Full Name'), findsOneWidget);
       expect(find.text('Phone Number'), findsOneWidget);
       expect(find.text('Account Role'), findsOneWidget);
+    });
+  });
+
+  group('OTP Verification Screen Widget Tests', () {
+    testWidgets('Renders 6-digit OTP input, Verify button, and 60s countdown', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: OtpVerificationScreen(email: 'player@groundzero.sport'),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Verify Your Email'), findsOneWidget);
+      expect(find.text('6-Digit Verification Code'), findsOneWidget);
+      expect(find.text('Verify & Continue'), findsOneWidget);
+      expect(find.textContaining('Resend in 60s'), findsOneWidget);
+      expect(find.textContaining('player@groundzero.sport'), findsOneWidget);
+      final field = find.byType(TextField);
+      await tester.enterText(field, '123456');
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, '123456');
+      expect(tester.widget<TextField>(field).autofillHints, contains(AutofillHints.oneTimeCode));
+      await tester.pump(const Duration(seconds: 60));
+      expect(find.text('Resend OTP'), findsOneWidget);
     });
   });
 }

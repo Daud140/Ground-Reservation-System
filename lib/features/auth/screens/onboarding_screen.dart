@@ -64,12 +64,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         curve: Curves.easeInOutCubic,
       );
     } else {
-      context.go(AppRoutes.roleSelection);
+      context.push(AppRoutes.roleSelection);
     }
   }
 
   void _onSkip() {
-    context.go(AppRoutes.roleSelection);
+    context.push(AppRoutes.roleSelection);
   }
 
   @override

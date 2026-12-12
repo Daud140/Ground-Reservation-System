@@ -2,7 +2,8 @@ enum UserRole {
   customer,
   owner;
 
-  String get displayName => this == UserRole.customer ? 'Customer' : 'Ground Owner';
+  String get displayName =>
+      this == UserRole.customer ? 'Customer' : 'Ground Owner';
 }
 
 /// Represents an authenticated user (Customer or Owner) in GroundZero
@@ -13,6 +14,7 @@ class UserModel {
   final String phone;
   final UserRole role;
   final String? avatarUrl;
+  final bool needsInitialRole;
 
   const UserModel({
     required this.id,
@@ -21,7 +23,16 @@ class UserModel {
     required this.phone,
     required this.role,
     this.avatarUrl,
+    this.needsInitialRole = false,
   });
+
+  static const demoCustomerId = '11111111-1111-1111-1111-111111111111';
+  static const demoOwnerId = '22222222-2222-2222-2222-222222222222';
+
+  bool get isDemo => switch (role) {
+    UserRole.customer => id == demoCustomerId || id == 'customer_sport_demo',
+    UserRole.owner => id == demoOwnerId || id == 'owner_sport_demo',
+  };
 
   bool get isCustomer => role == UserRole.customer;
   bool get isOwner => role == UserRole.owner;
@@ -34,6 +45,7 @@ class UserModel {
       'phone': phone,
       'role': role.name,
       'avatarUrl': avatarUrl,
+      'needsInitialRole': needsInitialRole,
     };
   }
 
@@ -48,6 +60,7 @@ class UserModel {
         orElse: () => UserRole.customer,
       ),
       avatarUrl: json['avatarUrl'] as String?,
+      needsInitialRole: json['needsInitialRole'] == true,
     );
   }
 
@@ -66,6 +79,7 @@ class UserModel {
       phone: phone ?? this.phone,
       role: role ?? this.role,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      needsInitialRole: needsInitialRole,
     );
   }
 }

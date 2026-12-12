@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../auth/widgets/demo_bar.dart';
 import '../../../core/constants/app_colors.dart';
 import 'customer_home_screen.dart';
 import 'customer_explore_screen.dart';
@@ -39,9 +40,8 @@ class _CustomerMainShellState extends State<CustomerMainShell> {
     ];
 
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: screens,
+      body: DemoBar(
+        child: IndexedStack(index: _currentIndex, children: screens),
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
@@ -76,12 +76,13 @@ class _CustomerMainShellState extends State<CustomerMainShell> {
 
   Widget _buildNavItem(int index, IconData icon, String label) {
     final isSelected = _currentIndex == index;
-    return GestureDetector(
+    return Expanded(child: Semantics(button: true, selected: isSelected, child: GestureDetector(
       onTap: () => _onTabSelected(index),
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.emeraldContainer : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
@@ -97,6 +98,7 @@ class _CustomerMainShellState extends State<CustomerMainShell> {
             const SizedBox(height: 3),
             Text(
               label,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
@@ -106,6 +108,6 @@ class _CustomerMainShellState extends State<CustomerMainShell> {
           ],
         ),
       ),
-    );
+    )));
   }
 }

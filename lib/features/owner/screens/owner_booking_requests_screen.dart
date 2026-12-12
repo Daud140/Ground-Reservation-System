@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../data/repositories/repository_providers.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../booking/models/booking_model.dart';
 
 class OwnerBookingRequestsScreen extends ConsumerStatefulWidget {
@@ -15,6 +16,12 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
   int _selectedFilterIndex = 0; // 0: All, 1: Pending, 2: Confirmed, 3: Completed
 
   Future<void> _updateStatus(String bookingId, BookingStatus newStatus, [double? price]) async {
+    if (ref.read(authProvider).user?.isDemo == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Demo data is read only. Sign in with your own account to make changes.')),
+      );
+      return;
+    }
     final bookingRepo = ref.read(bookingRepositoryProvider);
     await bookingRepo.updateBookingStatus(bookingId, newStatus);
     setState(() {});
@@ -42,6 +49,7 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
   @override
   Widget build(BuildContext context) {
     final bookingRepo = ref.watch(bookingRepositoryProvider);
+    final user = ref.watch(authProvider).user;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -58,7 +66,9 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
         ),
       ),
       body: FutureBuilder<List<BookingModel>>(
-        future: bookingRepo.getAllBookings(),
+        future: user != null
+            ? bookingRepo.getBookingsForOwner(user.id)
+            : bookingRepo.getAllBookings(),
         builder: (context, snapshot) {
           final allBookings = snapshot.data ?? [];
 

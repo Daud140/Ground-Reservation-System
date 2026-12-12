@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/supabase_storage_service.dart';
 import '../../../data/repositories/repository_providers.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../customer/models/ground_model.dart';
 import '../../shared/widgets/mini_map_preview.dart';
 
@@ -17,6 +21,8 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
   bool _weekdayOpen = true;
   bool _weekendOpen = true;
   bool _peakHourSurcharge = true;
+  String? _initializedGroundId;
+  GroundModel? _activeGround;
 
   late TextEditingController _nameController;
   late TextEditingController _priceController;
@@ -47,7 +53,13 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
     super.dispose();
   }
 
-  void _handleSaveGround() {
+  Future<void> _handleSaveGround() async {
+    if (ref.read(authProvider).user?.isDemo == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Demo data is read only. Sign in with your own account to make changes.')),
+      );
+      return;
+    }
     final name = _nameController.text.trim();
     final priceStr = _priceController.text.trim();
     final surface = _surfaceController.text.trim();
@@ -74,12 +86,85 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Ground settings and slot timings updated successfully!'),
-        backgroundColor: AppColors.emerald,
-      ),
-    );
+    try {
+      if (_activeGround != null) {
+        final updated = _activeGround!.copyWith(
+          name: name,
+          pricePerHour: price,
+          surfaceType: surface,
+          isActive: _acceptingBookings,
+          weekdayOpen: _weekdayOpen,
+          weekendOpen: _weekendOpen,
+          peakHourSurcharge: _peakHourSurcharge,
+          facilities: _activeFacilities.toList(),
+        );
+        await ref.read(groundRepositoryProvider).updateGround(updated);
+        _activeGround = updated;
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ground settings and slot timings updated successfully!'),
+          backgroundColor: AppColors.emerald,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleAddPhoto(GroundModel? primaryGround) async {
+    if (ref.read(authProvider).user?.isDemo == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Demo data is read only. Sign in with your own account to make changes.')),
+      );
+      return;
+    }
+    if (primaryGround == null) return;
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+    if (picked == null) return;
+
+    try {
+      String imageUrl;
+      if (SupabaseConfig.isReady) {
+        final bytes = await picked.readAsBytes();
+        final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+        imageUrl = await SupabaseStorageService.instance.uploadGroundImage(
+          groundId: primaryGround.id,
+          bytes: bytes,
+          fileExtension: ext,
+        );
+      } else {
+        imageUrl = picked.path;
+      }
+
+      await ref.read(groundRepositoryProvider).addGroundImage(primaryGround.id, imageUrl);
+      if (mounted) {
+        setState(() => _initializedGroundId = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ground photo uploaded!'),
+            backgroundColor: AppColors.emerald,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   @override
@@ -107,10 +192,26 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
         ],
       ),
       body: FutureBuilder<List<GroundModel>>(
-        future: groundRepo.getAllGrounds(),
+        future: () {
+          final user = ref.watch(authProvider).user;
+          return user != null
+              ? groundRepo.getGroundsByOwner(user.id)
+              : groundRepo.getAllGrounds();
+        }(),
         builder: (context, snapshot) {
           final grounds = snapshot.data ?? [];
           final primaryGround = grounds.isNotEmpty ? grounds.first : null;
+          if (primaryGround != null && _initializedGroundId != primaryGround.id) {
+            _initializedGroundId = primaryGround.id;
+            _activeGround = primaryGround;
+            _nameController.text = primaryGround.name;
+            _priceController.text = primaryGround.pricePerHour.toInt().toString();
+            _surfaceController.text = primaryGround.surfaceType;
+            _acceptingBookings = primaryGround.isActive;
+            _weekdayOpen = primaryGround.weekdayOpen;
+            _weekendOpen = primaryGround.weekendOpen;
+            _peakHourSurcharge = primaryGround.peakHourSurcharge;
+          }
 
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -234,11 +335,7 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
                       const SizedBox(width: 10),
                       // Add Photo Box
                       InkWell(
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Select image from device gallery')),
-                          );
-                        },
+                        onTap: () => _handleAddPhoto(primaryGround),
                         child: Container(
                           width: 90,
                           decoration: BoxDecoration(
@@ -379,12 +476,19 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
   Widget _buildPhotoCard(String path) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
-      child: Image.asset(
-        path,
-        width: 120,
-        height: 90,
-        fit: BoxFit.cover,
-      ),
+      child: path.startsWith('http')
+          ? Image.network(
+              path,
+              width: 120,
+              height: 90,
+              fit: BoxFit.cover,
+            )
+          : Image.asset(
+              path,
+              width: 120,
+              height: 90,
+              fit: BoxFit.cover,
+            ),
     );
   }
 

@@ -99,7 +99,7 @@ void main() {
           const ProviderScope(
             child: MaterialApp(
               home: MediaQuery(
-                data: MediaQueryData(textScaler: TextScaler.linear(1.1)),
+                data: MediaQueryData(textScaler: TextScaler.linear(2.0)),
                 child: LoginScreen(),
               ),
             ),

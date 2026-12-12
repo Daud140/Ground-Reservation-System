@@ -149,6 +149,11 @@ class _OwnerDashboardScreenState extends ConsumerState<OwnerDashboardScreen> {
                         ),
                       ),
                       IconButton(
+                        tooltip: 'QR Check-In Scanner',
+                        onPressed: () => context.push(AppRoutes.ownerCheckIn),
+                        icon: const Icon(Icons.qr_code_scanner_rounded, color: AppColors.emeraldDark),
+                      ),
+                      IconButton(
                         onPressed: () => widget.onNavigateTab?.call(2), // Manage Ground
                         icon: const Icon(Icons.settings_outlined, color: AppColors.navy),
                       ),
