@@ -11,6 +11,7 @@ import 'supabase_auth_repository.dart';
 import 'supabase_ground_repository.dart';
 import 'supabase_booking_repository.dart';
 import 'supabase_review_repository.dart';
+import 'gemini_ai_repository.dart';
 
 // =============================================================================
 // RIVERPOD REPOSITORY PROVIDERS
@@ -50,9 +51,9 @@ final reviewRepositoryProvider = Provider<ReviewRepository>((ref) {
   return MockReviewRepository();
 });
 
-/// Provides the active AiRepository implementation
+/// Provides the active AiRepository implementation (Gemini Cloud with intelligent fallback)
 final aiRepositoryProvider = Provider<AiRepository>((ref) {
-  return MockAiRepository();
+  return GeminiAiRepository();
 });
 
 /// Provides the active CheckInRepository implementation

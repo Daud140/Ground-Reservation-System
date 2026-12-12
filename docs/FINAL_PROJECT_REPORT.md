@@ -1,9 +1,9 @@
 # GroundZero – Final Project Demo Report
 
-**Project Title:** GroundZero (Sports Ground Reservation System)  
-**Platform:** Flutter (Android / iOS / Web / Desktop)  
-**Backend:** Supabase (PostgreSQL, Auth, Storage, Edge Functions) + Resend SMTP  
-**State Management & Routing:** `flutter_riverpod` + `go_router`  
+**Project Title:** GroundZero (Sports Ground Reservation System)
+**Platform:** Flutter (Android / iOS / Web / Desktop)
+**Backend:** Supabase (PostgreSQL, Auth, Storage, Edge Functions) + Resend SMTP
+**State Management & Routing:** `flutter_riverpod` + `go_router`
 
 ---
 

@@ -1,19 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../data/repositories/repository_providers.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../booking/models/booking_model.dart';
+import '../../notifications/models/notification_model.dart';
+import '../../notifications/providers/notification_provider.dart';
 
 class OwnerBookingRequestsScreen extends ConsumerStatefulWidget {
   const OwnerBookingRequestsScreen({super.key});
 
   @override
-  ConsumerState<OwnerBookingRequestsScreen> createState() => _OwnerBookingRequestsScreenState();
+  ConsumerState<OwnerBookingRequestsScreen> createState() =>
+      _OwnerBookingRequestsScreenState();
 }
 
-class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequestsScreen> {
-  int _selectedFilterIndex = 0; // 0: All, 1: Pending, 2: Confirmed, 3: Completed
+class _OwnerBookingRequestsScreenState
+    extends ConsumerState<OwnerBookingRequestsScreen> {
+  int _selectedFilterIndex =
+      0; // 0: All, 1: Pending, 2: Confirmed, 3: Completed
 
   Future<void> _updateStatus(String bookingId, BookingStatus newStatus, [double? price]) async {
     if (ref.read(authProvider).user?.isDemo == true) {
@@ -24,6 +30,28 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
     }
     final bookingRepo = ref.read(bookingRepositoryProvider);
     await bookingRepo.updateBookingStatus(bookingId, newStatus);
+
+    // Trigger persistent notification
+    if (newStatus == BookingStatus.confirmed) {
+      ref
+          .read(notificationsProvider.notifier)
+          .addNotification(
+            title: 'Booking Confirmed!',
+            body: 'Slot #$bookingId confirmed. Customer has been alerted.',
+            type: NotificationType.bookingConfirmed,
+            bookingId: bookingId,
+          );
+    } else if (newStatus == BookingStatus.cancelled) {
+      ref
+          .read(notificationsProvider.notifier)
+          .addNotification(
+            title: 'Booking Cancelled',
+            body: 'Booking #$bookingId was cancelled. Schedule reopened.',
+            type: NotificationType.bookingCancelled,
+            bookingId: bookingId,
+          );
+    }
+
     setState(() {});
     if (!mounted) return;
     String message;
@@ -41,7 +69,9 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: newStatus == BookingStatus.confirmed ? AppColors.emerald : AppColors.error,
+        backgroundColor: newStatus == BookingStatus.confirmed
+            ? AppColors.emerald
+            : AppColors.error,
       ),
     );
   }
@@ -49,32 +79,47 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
   @override
   Widget build(BuildContext context) {
     final bookingRepo = ref.watch(bookingRepositoryProvider);
-    final user = ref.watch(authProvider).user;
+    final authState = ref.watch(authProvider);
+    final ownerId = authState.user?.id ?? 'owner_sport_demo';
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = Theme.of(context).cardColor;
+    final textColor = isDark ? Colors.white : AppColors.navy;
+    final subtextColor = isDark
+        ? AppColors.textSecondaryDark
+        : AppColors.textSecondaryLight;
+    final borderColor = isDark ? AppColors.borderDark : AppColors.borderLight;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: cardColor,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Booking Requests',
           style: TextStyle(
-            color: AppColors.navy,
+            color: textColor,
             fontSize: 17,
             fontWeight: FontWeight.w800,
           ),
         ),
       ),
       body: FutureBuilder<List<BookingModel>>(
-        future: user != null
-            ? bookingRepo.getBookingsForOwner(user.id)
-            : bookingRepo.getAllBookings(),
+        future: bookingRepo.getBookingsForOwner(ownerId),
         builder: (context, snapshot) {
-          final allBookings = snapshot.data ?? [];
+          final allBookings = (snapshot.data ?? [])
+              .where((b) => b.ownerId == ownerId)
+              .toList();
 
-          final pendingList = allBookings.where((b) => b.status == BookingStatus.pending).toList();
-          final confirmedList = allBookings.where((b) => b.status == BookingStatus.confirmed).toList();
-          final completedList = allBookings.where((b) => b.status == BookingStatus.completed).toList();
+          final pendingList = allBookings
+              .where((b) => b.status == BookingStatus.pending)
+              .toList();
+          final confirmedList = allBookings
+              .where((b) => b.status == BookingStatus.confirmed)
+              .toList();
+          final completedList = allBookings
+              .where((b) => b.status == BookingStatus.completed)
+              .toList();
 
           List<BookingModel> displayedBookings;
           switch (_selectedFilterIndex) {
@@ -96,30 +141,43 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
             children: [
               // Filter Tabs Header
               Container(
-                color: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                color: cardColor,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 child: Row(
                   children: [
-                    _buildFilterTab('All', 0, allBookings.length),
+                    _buildFilterTab('All', 0, allBookings.length, isDark),
                     const SizedBox(width: 8),
-                    _buildFilterTab('Pending', 1, pendingList.length),
+                    _buildFilterTab('Pending', 1, pendingList.length, isDark),
                     const SizedBox(width: 8),
-                    _buildFilterTab('Confirmed', 2, confirmedList.length),
+                    _buildFilterTab(
+                      'Confirmed',
+                      2,
+                      confirmedList.length,
+                      isDark,
+                    ),
                     const SizedBox(width: 8),
-                    _buildFilterTab('Completed', 3, completedList.length),
+                    _buildFilterTab(
+                      'Completed',
+                      3,
+                      completedList.length,
+                      isDark,
+                    ),
                   ],
                 ),
               ),
 
-              const Divider(height: 1, color: AppColors.borderLight),
+              Divider(height: 1, color: borderColor),
 
               // Booking Requests List
               Expanded(
                 child: displayedBookings.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Text(
                           'No bookings in this category',
-                          style: TextStyle(color: AppColors.textSecondaryLight),
+                          style: TextStyle(color: subtextColor),
                         ),
                       )
                     : ListView.builder(
@@ -127,7 +185,14 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
                         itemCount: displayedBookings.length,
                         itemBuilder: (context, index) {
                           final booking = displayedBookings[index];
-                          return _buildRequestCard(booking);
+                          return _buildRequestCard(
+                            booking,
+                            isDark: isDark,
+                            cardColor: cardColor,
+                            textColor: textColor,
+                            subtextColor: subtextColor,
+                            borderColor: borderColor,
+                          );
                         },
                       ),
               ),
@@ -138,7 +203,7 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
     );
   }
 
-  Widget _buildFilterTab(String label, int index, int count) {
+  Widget _buildFilterTab(String label, int index, int count, bool isDark) {
     final isSelected = _selectedFilterIndex == index;
     return Expanded(
       child: GestureDetector(
@@ -147,7 +212,11 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.emerald : AppColors.surfaceSecondaryLight,
+            color: isSelected
+                ? AppColors.emerald
+                : (isDark
+                      ? AppColors.surfaceSecondaryDark
+                      : AppColors.surfaceSecondaryLight),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(
@@ -156,7 +225,11 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: isSelected ? Colors.white : AppColors.textSecondaryLight,
+                color: isSelected
+                    ? Colors.white
+                    : (isDark
+                          ? AppColors.textSecondaryDark
+                          : AppColors.textSecondaryLight),
               ),
             ),
           ),
@@ -165,19 +238,26 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
     );
   }
 
-  Widget _buildRequestCard(BookingModel booking) {
+  Widget _buildRequestCard(
+    BookingModel booking, {
+    required bool isDark,
+    required Color cardColor,
+    required Color textColor,
+    required Color subtextColor,
+    required Color borderColor,
+  }) {
     final isPending = booking.status == BookingStatus.pending;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cardColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.borderLight),
+        border: Border.all(color: borderColor),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
+            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.02),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -192,13 +272,15 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
               Container(
                 width: 42,
                 height: 42,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   color: AppColors.emeraldContainer,
                   shape: BoxShape.circle,
                 ),
                 child: Center(
                   child: Text(
-                    booking.customerName.isNotEmpty ? booking.customerName[0] : 'U',
+                    booking.customerName.isNotEmpty
+                        ? booking.customerName[0]
+                        : 'U',
                     style: const TextStyle(
                       color: AppColors.emeraldDark,
                       fontWeight: FontWeight.w800,
@@ -214,18 +296,15 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
                   children: [
                     Text(
                       booking.customerName,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: textColor,
                       ),
                     ),
                     Text(
                       booking.customerPhone,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondaryLight,
-                      ),
+                      style: TextStyle(fontSize: 12, color: subtextColor),
                     ),
                   ],
                 ),
@@ -249,7 +328,7 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
           ),
 
           const SizedBox(height: 12),
-          const Divider(color: AppColors.borderLight),
+          Divider(color: borderColor),
           const SizedBox(height: 8),
 
           // Match Slot Details
@@ -258,14 +337,18 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
             children: [
               Row(
                 children: [
-                  const Icon(Icons.calendar_today_outlined, size: 14, color: AppColors.textSecondaryLight),
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: 14,
+                    color: subtextColor,
+                  ),
                   const SizedBox(width: 6),
                   Text(
                     '${booking.date} • ${booking.timeSlot}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.navy,
+                      color: textColor,
                     ),
                   ),
                 ],
@@ -275,7 +358,7 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.emeraldDark,
+                  color: AppColors.emerald,
                 ),
               ),
             ],
@@ -285,11 +368,15 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
           const SizedBox(height: 4),
           Row(
             children: [
-              const Icon(Icons.check_circle_outline, size: 14, color: AppColors.emerald),
+              const Icon(
+                Icons.check_circle_outline,
+                size: 14,
+                color: AppColors.emerald,
+              ),
               const SizedBox(width: 6),
               Text(
                 'Payment: ${booking.paymentMethod}',
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
+                style: TextStyle(fontSize: 11, color: subtextColor),
               ),
             ],
           ),
@@ -301,28 +388,46 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => _updateStatus(booking.id, BookingStatus.rejected, booking.totalPrice),
+                    onPressed: () => _updateStatus(
+                      booking.id,
+                      BookingStatus.rejected,
+                      booking.totalPrice,
+                    ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.error,
                       side: const BorderSide(color: AppColors.error),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
-                    child: const Text('Reject', style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: const Text(
+                      'Reject',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () => _updateStatus(booking.id, BookingStatus.confirmed, booking.totalPrice),
+                    onPressed: () => _updateStatus(
+                      booking.id,
+                      BookingStatus.confirmed,
+                      booking.totalPrice,
+                    ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.emerald,
                       foregroundColor: Colors.white,
                       elevation: 2,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
-                    child: const Text('Accept Request', style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: const Text(
+                      'Accept Request',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
               ],
@@ -335,13 +440,22 @@ class _OwnerBookingRequestsScreenState extends ConsumerState<OwnerBookingRequest
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: () => _updateStatus(booking.id, BookingStatus.cancelled, booking.totalPrice),
+                onPressed: () => _updateStatus(
+                  booking.id,
+                  BookingStatus.cancelled,
+                  booking.totalPrice,
+                ),
                 icon: const Icon(Icons.cancel_outlined, size: 16),
-                label: const Text('Cancel Booking (Reduces Revenue)', style: TextStyle(fontWeight: FontWeight.w700)),
+                label: const Text(
+                  'Cancel Booking (Reduces Revenue)',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.error,
                   side: const BorderSide(color: AppColors.error),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
               ),
