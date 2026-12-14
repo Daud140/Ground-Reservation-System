@@ -7,7 +7,7 @@ import '../../../core/services/supabase_storage_service.dart';
 import '../../../data/repositories/repository_providers.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../customer/models/ground_model.dart';
-import '../../shared/widgets/mini_map_preview.dart';
+import '../../customer/models/venue_point.dart';
 
 class OwnerGroundManagementScreen extends ConsumerStatefulWidget {
   const OwnerGroundManagementScreen({super.key});
@@ -27,6 +27,7 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
   late TextEditingController _nameController;
   late TextEditingController _priceController;
   late TextEditingController _surfaceController;
+  final _latitude=TextEditingController(), _longitude=TextEditingController();
 
   final Set<String> _activeFacilities = {
     'Floodlights',
@@ -50,6 +51,8 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
     _nameController.dispose();
     _priceController.dispose();
     _surfaceController.dispose();
+    _latitude.dispose();
+    _longitude.dispose();
     super.dispose();
   }
 
@@ -63,6 +66,11 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
     final name = _nameController.text.trim();
     final priceStr = _priceController.text.trim();
     final surface = _surfaceController.text.trim();
+    final pin=VenuePoint.parse(_latitude.text.trim(),_longitude.text.trim());
+    if(pin==null && (_latitude.text.isNotEmpty || _longitude.text.isNotEmpty || _activeGround?.point!=null)){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter both latitude and longitude for your pitch.')));
+      return;
+    }
 
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -89,6 +97,7 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
     try {
       if (_activeGround != null) {
         final updated = _activeGround!.copyWith(
+          point:pin,
           name: name,
           pricePerHour: price,
           surfaceType: surface,
@@ -207,6 +216,8 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
             _nameController.text = primaryGround.name;
             _priceController.text = primaryGround.pricePerHour.toInt().toString();
             _surfaceController.text = primaryGround.surfaceType;
+            _latitude.text=primaryGround.point?.latitude.toString()??'';
+            _longitude.text=primaryGround.point?.longitude.toString()??'';
             _acceptingBookings = primaryGround.isActive;
             _weekdayOpen = primaryGround.weekdayOpen;
             _weekendOpen = primaryGround.weekendOpen;
@@ -442,10 +453,14 @@ class _OwnerGroundManagementScreenState extends ConsumerState<OwnerGroundManagem
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy),
                 ),
                 const SizedBox(height: 10),
-                MiniMapPreviewWidget(
-                  venueName: _nameController.text,
-                  address: 'Sector B, Bahria Town Phase 4, Islamabad',
-                ),
+                const Text('Use the centre of your pitch for an accurate satellite view. Leave both fields blank if unknown.'),
+                const SizedBox(height:12),
+                Row(children:[
+                  for(final entry in {'Latitude':_latitude,'Longitude':_longitude}.entries)
+                    Expanded(child:Padding(padding:const EdgeInsets.only(right:8),
+                      child:TextField(controller:entry.value,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),
+                        decoration:InputDecoration(labelText:entry.key)))),
+                ]),
 
                 const SizedBox(height: 32),
 

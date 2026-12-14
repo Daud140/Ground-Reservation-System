@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../customer/models/ground_model.dart';
 import '../../../core/constants/app_colors.dart';
 
@@ -58,8 +59,8 @@ enum BookingStatus {
 /// Time slot representation for booking calendar
 class TimeSlotModel {
   final String slotString; // e.g., "18:00 - 19:00"
-  final String startTime;  // "18:00"
-  final String endTime;    // "19:00"
+  final String startTime; // "18:00"
+  final String endTime; // "19:00"
   final bool isAvailable;
   final bool isBooked;
   final bool isBlocked;
@@ -86,6 +87,7 @@ class BookingModel {
   final String customerPhone;
   final String ownerId;
   final String date; // e.g. "2026-10-15"
+  final String courtName;
   final String timeSlot; // e.g. "18:00 - 19:00"
   final double totalPrice;
   final BookingStatus status;
@@ -104,6 +106,7 @@ class BookingModel {
     required this.customerPhone,
     required this.ownerId,
     required this.date,
+    this.courtName = 'Pitch A (5v5)',
     required this.timeSlot,
     required this.totalPrice,
     required this.status,
@@ -124,6 +127,7 @@ class BookingModel {
       'customerPhone': customerPhone,
       'ownerId': ownerId,
       'date': date,
+      'courtName': courtName,
       'timeSlot': timeSlot,
       'totalPrice': totalPrice,
       'status': status.name,
@@ -148,6 +152,7 @@ class BookingModel {
       customerPhone: json['customerPhone'] as String? ?? '+92 300 1234567',
       ownerId: json['ownerId'] as String,
       date: json['date'] as String,
+      courtName: json['courtName'] as String? ?? 'Pitch A (5v5)',
       timeSlot: json['timeSlot'] as String,
       totalPrice: (json['totalPrice'] as num).toDouble(),
       status: BookingStatus.values.firstWhere(
@@ -156,7 +161,9 @@ class BookingModel {
       ),
       paymentMethod: json['paymentMethod'] as String? ?? 'EasyPaisa',
       qrCodeData: json['qrCodeData'] as String? ?? '',
-      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+          DateTime.now(),
     );
   }
 
@@ -171,6 +178,7 @@ class BookingModel {
     String? customerPhone,
     String? ownerId,
     String? date,
+    String? courtName,
     String? timeSlot,
     double? totalPrice,
     BookingStatus? status,
@@ -189,6 +197,7 @@ class BookingModel {
       customerPhone: customerPhone ?? this.customerPhone,
       ownerId: ownerId ?? this.ownerId,
       date: date ?? this.date,
+      courtName: courtName ?? this.courtName,
       timeSlot: timeSlot ?? this.timeSlot,
       totalPrice: totalPrice ?? this.totalPrice,
       status: status ?? this.status,

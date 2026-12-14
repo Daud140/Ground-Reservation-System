@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+
 import '../../core/config/supabase_config.dart';
 import '../../features/booking/models/booking_model.dart';
 import 'booking_repository.dart';
@@ -7,14 +8,18 @@ import '../../features/auth/models/user_model.dart';
 enum PaymentProviderOption {
   jazzcash,
   easypaisa,
+  card,
   payAtVenue;
 
+  bool get available => this != PaymentProviderOption.card;
   String get apiValue {
     switch (this) {
       case PaymentProviderOption.jazzcash:
         return 'jazzcash';
       case PaymentProviderOption.easypaisa:
         return 'easypaisa';
+      case PaymentProviderOption.card:
+        return 'card';
       case PaymentProviderOption.payAtVenue:
         return 'pay_at_venue';
     }
@@ -26,6 +31,8 @@ enum PaymentProviderOption {
         return 'JazzCash';
       case PaymentProviderOption.easypaisa:
         return 'EasyPaisa';
+      case PaymentProviderOption.card:
+        return 'Card · unavailable';
       case PaymentProviderOption.payAtVenue:
         return 'Pay at Venue';
     }
@@ -35,6 +42,8 @@ enum PaymentProviderOption {
 enum PaymentUiState {
   idle,
   processing,
+  awaitingApproval,
+  timedOut,
   success,
   failed,
   expiredHold,
@@ -105,7 +114,9 @@ class MockPaymentRepository implements PaymentRepository {
     }
     final booking = match.first;
 
-    final status = provider == PaymentProviderOption.payAtVenue ? 'initiated' : 'pending';
+    final status = provider == PaymentProviderOption.payAtVenue
+        ? 'initiated'
+        : 'pending';
     final session = PaymentSessionResult(
       paymentId: 'pay_${const Uuid().v4().substring(0, 8)}',
       bookingId: bookingId,
@@ -117,7 +128,7 @@ class MockPaymentRepository implements PaymentRepository {
           : 'https://sandbox.jazzcash.com.pk/CustomerPortal/transactionmanagement/merchantform/?return=$returnUrl',
       holdExpiresAt: provider == PaymentProviderOption.payAtVenue
           ? null
-          : DateTime.now().add(const Duration(minutes: 10)),
+          : DateTime.now().add(const Duration(minutes: 7)),
     );
 
     _sessionsByKey[idempotencyKey] = session;
@@ -168,13 +179,20 @@ class SupabasePaymentRepository implements PaymentRepository {
 
     final data = res.data as Map<String, dynamic>?;
     if (res.status == 410) {
-      throw Exception('HOLD_EXPIRED: Reservation hold has expired. Please select a slot again.');
+      throw Exception(
+        'HOLD_EXPIRED: Reservation hold has expired. Please select a slot again.',
+      );
     }
     if (res.status != 200 || data == null || data['payment'] == null) {
-      throw Exception(data?['error'] ?? 'Could not initialize payment session.');
+      throw Exception(
+        data?['error'] ?? 'Could not initialize payment session.',
+      );
     }
 
     final payment = data['payment'] as Map<String, dynamic>;
+    if (payment['provider'] != provider.apiValue) {
+      throw StateError('Unexpected payment method');
+    }
     return PaymentSessionResult(
       paymentId: payment['id'] as String,
       bookingId: payment['booking_id'] as String,
@@ -182,7 +200,9 @@ class SupabasePaymentRepository implements PaymentRepository {
       amount: (payment['amount'] as num).toDouble(),
       status: payment['status'] as String,
       checkoutUrl: data['checkout_url'] as String?,
-      holdExpiresAt: DateTime.tryParse(data['hold_expires_at'] as String? ?? ''),
+      holdExpiresAt: DateTime.tryParse(
+        data['hold_expires_at'] as String? ?? '',
+      ),
     );
   }
 
@@ -227,16 +247,16 @@ class SupabasePaymentRepository implements PaymentRepository {
       if (payStatus == 'succeeded' && bookStatus == 'confirmed') {
         return PaymentUiState.success;
       }
-      if (payStatus == 'refund_required' || bookStatus == 'expired') {
-        return PaymentUiState.expiredHold;
-      }
       if (payStatus == 'failed') {
         return PaymentUiState.failed;
+      }
+      if (payStatus == 'refund_required' || bookStatus == 'expired') {
+        return PaymentUiState.expiredHold;
       }
 
       await Future.delayed(interval);
     }
 
-    return PaymentUiState.failed;
+    return PaymentUiState.timedOut;
   }
 }

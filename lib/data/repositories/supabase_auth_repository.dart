@@ -6,6 +6,7 @@ import '../../core/config/supabase_config.dart';
 import '../../features/auth/models/user_model.dart';
 import 'auth_repository.dart';
 import '../../core/services/google_login.dart';
+import '../../core/services/email_code.dart';
 
 /// Supabase Authentication + Profiles repository.
 class SupabaseAuthRepository implements AuthRepository, GoogleAuthRepository {
@@ -111,9 +112,6 @@ class SupabaseAuthRepository implements AuthRepository, GoogleAuthRepository {
         throw OtpVerificationRequiredException(email.trim().toLowerCase());
       }
       rethrow;
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('Unable to sign in right now. Check your connection.');
     }
   }
 
@@ -126,6 +124,7 @@ class SupabaseAuthRepository implements AuthRepository, GoogleAuthRepository {
     required UserRole role,
   }) async {
     try {
+      await EmailCode.prepare(_client, email, OtpType.signup);
       final response = await _client.auth.signUp(
         email: email.trim().toLowerCase(),
         password: password,
@@ -149,12 +148,7 @@ class SupabaseAuthRepository implements AuthRepository, GoogleAuthRepository {
     } on OtpVerificationRequiredException {
       rethrow;
     } on AuthException catch (e) {
-      if (e.message.toLowerCase().contains('already registered')) {
-        AppErrorHandler.logAuthError(e);
-        throw Exception(
-          'An account with this email already exists. Please sign in instead.',
-        );
-      }
+      AppErrorHandler.logAuthError(e);
       rethrow;
     } catch (e) {
       if (e is Exception) rethrow;
@@ -167,32 +161,18 @@ class SupabaseAuthRepository implements AuthRepository, GoogleAuthRepository {
     required String email,
     required String token,
   }) async {
-    try {
-      final response = await _client.auth.verifyOTP(
-        type: OtpType.signup,
-        email: email.trim().toLowerCase(),
-        token: token.trim(),
-      );
-
-      final user = response.user;
-      if (user == null || response.session == null) {
-        throw Exception(
-          'Verification failed. Please check your 6-digit code and try again.',
-        );
-      }
-
-      return await _fetchProfile(user);
-    } on AuthException {
-      rethrow;
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('Network error during verification. Please try again.');
+    final response = await EmailCode.verify(_client, email, token, OtpType.signup);
+    final user = response.user;
+    if (user == null || response.session == null) {
+      throw const AuthException('Invalid or expired code', code: 'otp_expired');
     }
+    return _fetchProfile(user);
   }
 
   @override
   Future<void> resendSignupOtp({required String email}) async {
     try {
+      await EmailCode.prepare(_client, email, OtpType.signup);
       await _client.auth.resend(
         type: OtpType.signup,
         email: email.trim().toLowerCase(),
@@ -200,7 +180,7 @@ class SupabaseAuthRepository implements AuthRepository, GoogleAuthRepository {
     } on AuthException {
       rethrow;
     } catch (_) {
-      throw Exception('Unable to resend OTP right now. Check your connection.');
+      throw Exception('Unable to request a new code. Try again shortly.');
     }
   }
 
@@ -233,13 +213,14 @@ class SupabaseAuthRepository implements AuthRepository, GoogleAuthRepository {
   @override
   Future<void> resetPassword(String email) async {
     try {
+      await EmailCode.prepare(_client, email, OtpType.recovery);
       await _client.auth.resetPasswordForEmail(email.trim().toLowerCase());
     } on AuthException catch (e) {
       if (e.code == 'user_not_found' || e.code == 'email_not_confirmed') return;
       rethrow;
     } catch (_) {
       throw Exception(
-        'Could not request a code. Check your connection and retry.',
+        'Could not request a recovery code. Try again shortly.',
       );
     }
   }

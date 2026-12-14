@@ -49,6 +49,12 @@ class Validators {
     return null;
   }
 
+  static String? pakistanMobile(String input) {
+    final number = input.replaceAll(RegExp(r'[\s()-]'), '');
+    final match = RegExp(r'^(?:\+92|0092|92|0)?(3\d{9})$').firstMatch(number);
+    return match == null ? null : '+92${match[1]}';
+  }
+
   static String? validatePhone(String value) {
     final v = value.trim();
     if (v.isEmpty) return 'Please enter your phone number.';

@@ -2,6 +2,7 @@ import '../../core/utils/error_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/supabase_config.dart';
 import '../../features/customer/models/ground_model.dart';
+import '../../features/customer/models/venue_point.dart';
 import 'ground_repository.dart';
 
 /// Supabase PostgreSQL implementation of GroundRepository.
@@ -28,6 +29,8 @@ class SupabaseGroundRepository implements GroundRepository {
       ),
       location: row['location'] as String,
       address: row['address'] as String,
+      point: VenuePoint.read(row),
+      hours:GroundModel.parseHours(row['ground_operating_hours']),
       pricePerHour: (row['price_per_hour'] as num).toDouble(),
       rating: (row['rating'] as num?)?.toDouble() ?? 0.0,
       reviewsCount: (row['reviews_count'] as num?)?.toInt() ?? 0,
@@ -42,6 +45,18 @@ class SupabaseGroundRepository implements GroundRepository {
       weekendOpen: row['weekend_open'] as bool? ?? true,
       peakHourSurcharge: row['peak_hour_surcharge'] as bool? ?? true,
     );
+  }
+
+  Future<List<GroundModel>> exploreGrounds() async {
+    try {
+      final rows=await _client.from('grounds')
+        .select('*, ground_images(image_url, display_order), ground_operating_hours(weekday,opens_at,closes_at,is_closed)')
+        .eq('is_active',true).eq('status','approved').order('rating',ascending:false);
+      return rows.map(_mapGroundRow).toList();
+    } on PostgrestException catch(e) {
+      if(!const {'PGRST200','42703','42P01','42501'}.contains(e.code)) rethrow;
+      return getAllGrounds();
+    }
   }
 
   @override
@@ -102,6 +117,7 @@ class SupabaseGroundRepository implements GroundRepository {
           .from('grounds')
           .insert({
             'owner_id': ground.ownerId,
+            if(ground.point!=null)'location_point':'SRID=4326;POINT(${ground.point!.longitude} ${ground.point!.latitude})',
             'name': ground.name,
             'sport_type': ground.sportType.name,
             'location': ground.location,
@@ -141,6 +157,7 @@ class SupabaseGroundRepository implements GroundRepository {
           .from('grounds')
           .update({
             'name': ground.name,
+            if(ground.point!=null)'location_point':'SRID=4326;POINT(${ground.point!.longitude} ${ground.point!.latitude})',
             'sport_type': ground.sportType.name,
             'location': ground.location,
             'address': ground.address,

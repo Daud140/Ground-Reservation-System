@@ -223,7 +223,7 @@ void main() {
       await tester.tap(signUpTab);
       await tester.pumpAndSettle();
 
-      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.text('About you'), findsOneWidget);
       expect(find.text('Full Name'), findsOneWidget);
       expect(find.text('Phone Number'), findsOneWidget);
       expect(find.text('Account Role'), findsOneWidget);
@@ -231,7 +231,28 @@ void main() {
   });
 
   group('OTP Verification Screen Widget Tests', () {
-    testWidgets('Renders 6-digit OTP input, Verify button, and 60s countdown', (WidgetTester tester) async {
+    testWidgets('Recovery checks for six digits and allows the user to correct their address', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const ProviderScope(child: MaterialApp(
+        home: OtpVerificationScreen(email: 'player@example.invalid', recovery: true),
+      )));
+      expect(find.text('Reset your password'), findsOneWidget);
+      final field = find.byType(TextField);
+      await tester.enterText(field, '123');
+      await tester.tap(find.text('Verify & Continue'));
+      await tester.pump();
+      expect(find.text('Please enter all six digits.'), findsOneWidget);
+      await tester.enterText(field, '012 345');
+      await tester.pump();
+      expect(find.text('Please enter all six digits.'), findsNothing);
+      expect(tester.widget<TextField>(field).controller!.text, '012345');
+      expect(find.text('Wrong email? Change it'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+    testWidgets('Renders 6-digit OTP input, Verify button, and 30s countdown', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -249,14 +270,17 @@ void main() {
       expect(find.text('Verify Your Email'), findsOneWidget);
       expect(find.text('6-Digit Verification Code'), findsOneWidget);
       expect(find.text('Verify & Continue'), findsOneWidget);
-      expect(find.textContaining('Resend in 60s'), findsOneWidget);
+      expect(find.textContaining('Resend in 30s'), findsOneWidget);
+      expect(find.text('Wrong email? Change it'), findsOneWidget);
       expect(find.textContaining('player@groundzero.sport'), findsOneWidget);
       final field = find.byType(TextField);
-      await tester.enterText(field, '123456');
+      await tester.enterText(field, '123 456');
       await tester.pump();
       expect(tester.widget<TextField>(field).controller!.text, '123456');
       expect(tester.widget<TextField>(field).autofillHints, contains(AutofillHints.oneTimeCode));
-      await tester.pump(const Duration(seconds: 60));
+      await tester.pump(const Duration(seconds: 29));
+      expect(find.text('Resend in 1s'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
       expect(find.text('Resend OTP'), findsOneWidget);
     });
   });

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import '../../core/storage/hive_boxes.dart';
 import '../../core/storage/local_storage_service.dart';
@@ -105,50 +104,8 @@ class MockAuthRepository implements AuthRepository {
     required String password,
     required UserRole role,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    final cleanEmail = email.trim().toLowerCase();
-
-    // Prevent duplicate accounts: check FakeDatabase & Hive
-    if (FakeDatabase.instance.findByEmail(cleanEmail) != null) {
-      throw Exception('An account with this email already exists. Please sign in instead.');
-    }
-
-    if (Hive.isBoxOpen(HiveBoxes.usersBox)) {
-      final usersBox = Hive.box(HiveBoxes.usersBox);
-      for (final key in usersBox.keys) {
-        final raw = usersBox.get(key);
-        if (raw != null) {
-          final existing = UserModel.fromJson(Map<String, dynamic>.from(jsonDecode(raw as String)));
-          if (existing.email.toLowerCase() == cleanEmail) {
-            throw Exception('An account with this email already exists. Please sign in instead.');
-          }
-        }
-      }
-    }
-
-    final newId = 'user_${DateTime.now().millisecondsSinceEpoch}';
-    final newUser = UserModel(
-      id: newId,
-      name: name.trim(),
-      email: cleanEmail,
-      phone: phone.trim(),
-      role: role,
-    );
-
-    // Save account in in-memory FakeDatabase
-    FakeDatabase.instance.addUser(user: newUser, password: password);
-
-    // Save account in Hive database
-    if (Hive.isBoxOpen(HiveBoxes.usersBox)) {
-      final usersBox = Hive.box(HiveBoxes.usersBox);
-      final userMap = newUser.toJson();
-      userMap['password'] = password;
-      await usersBox.put(newId, jsonEncode(userMap));
-      debugPrint('📦 [HIVE DATABASE] SAVED NEW ACCOUNT: $newId ($cleanEmail, role: ${role.name})');
-    }
-
-    await _storage.saveCurrentUser(newUser);
-    return newUser;
+    // Never persist a real signup password or imply verification in demo mode.
+    throw Exception('Account creation requires the online service. Try a demo account instead.');
   }
 
   @override
@@ -156,18 +113,12 @@ class MockAuthRepository implements AuthRepository {
     required String email,
     required String token,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 250));
-    final user = FakeDatabase.instance.findByEmail(email);
-    if (user == null) {
-      throw Exception('Account not found for $email.');
-    }
-    await _storage.saveCurrentUser(user);
-    return user;
+    throw Exception('Email verification is unavailable in offline demo mode.');
   }
 
   @override
   Future<void> resendSignupOtp({required String email}) async {
-    await Future.delayed(const Duration(milliseconds: 250));
+    throw Exception('Email delivery is unavailable in offline demo mode.');
   }
 
   @override
@@ -191,7 +142,7 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<void> resetPassword(String email) async {
-    await Future.delayed(const Duration(milliseconds: 250));
+    throw Exception('Password recovery is unavailable in offline demo mode.');
   }
 
   @override

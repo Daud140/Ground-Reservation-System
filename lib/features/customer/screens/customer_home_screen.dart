@@ -1,6 +1,9 @@
+import 'player_tour.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../data/repositories/repository_providers.dart';
 import '../models/ground_model.dart';
@@ -10,7 +13,15 @@ import '../../shared/widgets/app_logo.dart';
 class CustomerHomeScreen extends ConsumerStatefulWidget {
   final Function(int)? onNavigateTab;
 
-  const CustomerHomeScreen({super.key, this.onNavigateTab});
+  final Key? alertKey, slotKey;
+  final ScrollController? scroll;
+  const CustomerHomeScreen({
+    super.key,
+    this.onNavigateTab,
+    this.alertKey,
+    this.slotKey,
+    this.scroll,
+  });
 
   @override
   ConsumerState<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
@@ -22,6 +33,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
   final Set<String> _favoriteGroundIds = {'ground_1'};
   String _searchQuery = '';
 
+  late Future<List<GroundModel>> groundsFuture = ref
+      .read(groundRepositoryProvider)
+      .getAllGrounds();
   @override
   Widget build(BuildContext context) {
     final groundRepo = ref.watch(groundRepositoryProvider);
@@ -29,17 +43,20 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     final user = authState.user;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: FutureBuilder<List<GroundModel>>(
-          future: groundRepo.getAllGrounds(),
+          future: groundsFuture,
           builder: (context, snapshot) {
             final grounds = snapshot.data ?? [];
             final filteredGrounds = grounds.where((g) {
-              if (_selectedSport != null && g.sportType != _selectedSport) return false;
+              if (_selectedSport != null && g.sportType != _selectedSport) {
+                return false;
+              }
               if (_searchQuery.isNotEmpty) {
                 final q = _searchQuery.toLowerCase();
-                return g.name.toLowerCase().contains(q) || g.location.toLowerCase().contains(q);
+                return g.name.toLowerCase().contains(q) ||
+                    g.location.toLowerCase().contains(q);
               }
               return true;
             }).toList();
@@ -48,6 +65,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             final featuredGround = grounds.isNotEmpty ? grounds.first : null;
 
             return CustomScrollView(
+              controller: widget.scroll,
               slivers: [
                 // Top App Bar
                 SliverToBoxAdapter(
@@ -61,35 +79,12 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                           children: [
                             const GroundZeroLogo(size: 26),
                             const Spacer(),
-                            // Notification bell
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.borderLight),
-                              ),
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  const Icon(Icons.notifications_none_rounded, color: AppColors.navy, size: 18),
-                                  Positioned(
-                                    top: 7,
-                                    right: 8,
-                                    child: Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: const BoxDecoration(
-                                        color: AppColors.emerald,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            IconButton(
+                              key: widget.alertKey,
+                              tooltip: 'Alerts',
+                              onPressed: () => showAlerts(context),
+                              icon: Icon(Icons.notifications_none_rounded),
                             ),
-                            const SizedBox(width: 10),
                             // User avatar
                             GesturableAvatar(
                               name: user?.name ?? 'Player',
@@ -107,27 +102,46 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                               onTap: _showCityPicker,
                               borderRadius: BorderRadius.circular(20),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: Theme.of(context).colorScheme.surface,
                                   borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: AppColors.borderLight),
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outline,
+                                  ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.location_on, color: AppColors.emerald, size: 14),
+                                    Icon(
+                                      Icons.location_on,
+                                      color: AppColors.emerald,
+                                      size: 14,
+                                    ),
                                     const SizedBox(width: 4),
                                     Text(
                                       _selectedCity,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.navy,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
                                       ),
                                     ),
                                     const SizedBox(width: 4),
-                                    const Icon(Icons.keyboard_arrow_down, size: 16, color: AppColors.textSecondaryLight),
+                                    Icon(
+                                      Icons.keyboard_arrow_down,
+                                      size: 16,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
                                   ],
                                 ),
                               ),
@@ -137,10 +151,12 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                               child: Text(
                                 'Ready to play, ${user?.name.split(' ').first ?? 'Player'}?',
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondaryLight,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                             ),
@@ -149,6 +165,12 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
                         const SizedBox(height: 18),
 
+                        TextButton.icon(
+                          key: widget.slotKey,
+                          onPressed: () => widget.onNavigateTab?.call(1),
+                          icon: Icon(Icons.calendar_month_outlined),
+                          label: Text('Book a slot'),
+                        ),
                         // Search Bar
                         Row(
                           children: [
@@ -156,28 +178,45 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                               child: Container(
                                 height: 50,
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: Theme.of(context).colorScheme.surface,
                                   borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: AppColors.borderLight),
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outline,
+                                  ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.02),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.02,
+                                      ),
                                       blurRadius: 10,
                                       offset: const Offset(0, 2),
                                     ),
                                   ],
                                 ),
                                 child: TextField(
-                                  onChanged: (val) => setState(() => _searchQuery = val),
-                                  decoration: const InputDecoration(
+                                  onChanged: (val) =>
+                                      setState(() => _searchQuery = val),
+                                  decoration: InputDecoration(
                                     hintText: 'Find your pitch today...',
                                     hintStyle: TextStyle(
-                                      color: AppColors.textMutedLight,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
                                       fontSize: 14,
                                     ),
-                                    prefixIcon: Icon(Icons.search, color: AppColors.textMutedLight, size: 22),
+                                    prefixIcon: Icon(
+                                      Icons.search,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                      size: 22,
+                                    ),
                                     border: InputBorder.none,
-                                    contentPadding: EdgeInsets.symmetric(vertical: 14),
+                                    contentPadding: EdgeInsets.symmetric(
+                                      vertical: 14,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -191,14 +230,20 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                 borderRadius: BorderRadius.circular(16),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: AppColors.emerald.withValues(alpha: 0.35),
+                                    color: AppColors.emerald.withValues(
+                                      alpha: 0.35,
+                                    ),
                                     blurRadius: 10,
                                     offset: const Offset(0, 4),
                                   ),
                                 ],
                               ),
                               child: IconButton(
-                                icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 22),
+                                icon: Icon(
+                                  Icons.tune_rounded,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
                                 onPressed: _showFilterModal,
                               ),
                             ),
@@ -217,14 +262,16 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                 label: 'All',
                                 icon: Icons.sports,
                                 isSelected: _selectedSport == null,
-                                onTap: () => setState(() => _selectedSport = null),
+                                onTap: () =>
+                                    setState(() => _selectedSport = null),
                               ),
                               ...SportType.values.map((sport) {
                                 return _buildSportCategoryChip(
                                   label: sport.displayName,
                                   icon: _getSportIcon(sport),
                                   isSelected: _selectedSport == sport,
-                                  onTap: () => setState(() => _selectedSport = sport),
+                                  onTap: () =>
+                                      setState(() => _selectedSport = sport),
                                 );
                               }),
                             ],
@@ -236,6 +283,17 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                 ),
 
                 // Top Rated Section
+                if (snapshot.hasError)
+                  SliverToBoxAdapter(
+                    child: TextButton(
+                      onPressed: () => setState(
+                        () => groundsFuture = groundRepo.getAllGrounds(),
+                      ),
+                      child: Text('Could not load grounds. Retry'),
+                    ),
+                  ),
+                if (snapshot.connectionState == ConnectionState.waiting)
+                  const SliverToBoxAdapter(child: LinearProgressIndicator()),
                 if (featuredGround != null) ...[
                   SliverToBoxAdapter(
                     child: Padding(
@@ -246,17 +304,19 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
+                              Text(
                                 'Top Rated',
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w800,
-                                  color: AppColors.navy,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface,
                                 ),
                               ),
                               TextButton(
                                 onPressed: () => widget.onNavigateTab?.call(1),
-                                child: const Text(
+                                child: Text(
                                   'See all',
                                   style: TextStyle(
                                     color: AppColors.emeraldDark,
@@ -283,7 +343,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: [Color(0xFF065F46), Color(0xFF047857), Color(0xFF059669)],
+                          colors: [
+                            Color(0xFF065F46),
+                            Color(0xFF047857),
+                            Color(0xFF059669),
+                          ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
@@ -303,12 +367,15 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.lime,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     'INSTANT PLAY',
                                     style: TextStyle(
                                       fontSize: 10,
@@ -319,7 +386,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                const Text(
+                                Text(
                                   'Need a quick match tonight?',
                                   style: TextStyle(
                                     color: Colors.white,
@@ -328,7 +395,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                const Text(
+                                Text(
                                   'Find open slots available near you with GroundBot AI',
                                   style: TextStyle(
                                     color: Colors.white70,
@@ -340,7 +407,8 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                           ),
                           const SizedBox(width: 12),
                           InkWell(
-                            onTap: () => widget.onNavigateTab?.call(3), // Open AI tab
+                            onTap: () =>
+                                widget.onNavigateTab?.call(3), // Open AI tab
                             child: Container(
                               width: 44,
                               height: 44,
@@ -348,7 +416,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                 color: Colors.white,
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.arrow_forward_rounded,
                                 color: AppColors.emeraldDark,
                                 size: 22,
@@ -364,22 +432,27 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                 // "Near You" Section Header
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 4,
+                    ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'Near You',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         Text(
                           '${filteredGrounds.length} venues found',
-                          style: const TextStyle(
-                            color: AppColors.textSecondaryLight,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                             fontSize: 12,
                           ),
                         ),
@@ -390,20 +463,22 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
                 // Near You Grounds List
                 SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
                   sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final ground = filteredGrounds[index];
-                        return _buildGroundRowCard(ground);
-                      },
-                      childCount: filteredGrounds.length,
-                    ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final ground = filteredGrounds[index];
+                      return _buildGroundRowCard(ground);
+                    }, childCount: filteredGrounds.length),
                   ),
                 ),
 
                 const SliverToBoxAdapter(
-                  child: SizedBox(height: 90), // Bottom padding for navigation bar
+                  child: SizedBox(
+                    height: 90,
+                  ), // Bottom padding for navigation bar
                 ),
               ],
             );
@@ -427,10 +502,14 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.emerald : Colors.white,
+            color: isSelected
+                ? AppColors.emerald
+                : Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: isSelected ? AppColors.emerald : AppColors.borderLight,
+              color: isSelected
+                  ? AppColors.emerald
+                  : Theme.of(context).colorScheme.outline,
             ),
             boxShadow: isSelected
                 ? [
@@ -448,7 +527,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               Icon(
                 icon,
                 size: 16,
-                color: isSelected ? Colors.white : AppColors.textSecondaryLight,
+                color: isSelected
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 6),
               Text(
@@ -456,7 +537,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? Colors.white : AppColors.navy,
+                  color: isSelected
+                      ? Colors.white
+                      : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ],
@@ -473,9 +556,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       onTap: () => context.push('/customer/ground/${ground.id}'),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.borderLight),
+          border: Border.all(color: Theme.of(context).colorScheme.outline),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.04),
@@ -491,7 +574,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             Stack(
               children: [
                 ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(19),
+                  ),
                   child: Image.asset(
                     ground.primaryImage,
                     height: 180,
@@ -504,7 +589,10 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                   top: 12,
                   left: 12,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.75),
                       borderRadius: BorderRadius.circular(12),
@@ -512,11 +600,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                        Icon(Icons.star_rounded, color: Colors.amber, size: 16),
                         const SizedBox(width: 4),
                         Text(
                           '${ground.rating}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Colors.white,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -548,7 +636,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                        isFav
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
                         color: isFav ? Colors.red : AppColors.navy,
                         size: 20,
                       ),
@@ -570,22 +660,25 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                       Expanded(
                         child: Text(
                           ground.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.emeraldContainer,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           ground.sportType.displayName,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: AppColors.emeraldDark,
@@ -597,13 +690,19 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, color: AppColors.textMutedLight, size: 15),
+                      Icon(
+                        Icons.location_on_outlined,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        size: 15,
+                      ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
                           ground.location,
-                          style: const TextStyle(
-                            color: AppColors.textSecondaryLight,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                             fontSize: 13,
                           ),
                         ),
@@ -619,33 +718,39 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                           children: [
                             TextSpan(
                               text: 'PKR ${ground.pricePerHour.toInt()}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.emeraldDark,
                               ),
                             ),
-                            const TextSpan(
+                            TextSpan(
                               text: ' / hr',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: AppColors.textSecondaryLight,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ],
                         ),
                       ),
                       ElevatedButton(
-                        onPressed: () => context.push('/customer/ground/${ground.id}'),
+                        onPressed: () =>
+                            context.push('/customer/ground/${ground.id}'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.emerald,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Book Now',
                           style: TextStyle(
                             fontSize: 13,
@@ -672,9 +777,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.borderLight),
+            border: Border.all(color: Theme.of(context).colorScheme.outline),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.02),
@@ -709,22 +814,26 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                             ground.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.navy,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                         ),
                         Row(
                           children: [
-                            const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                            Icon(
+                              Icons.star_rounded,
+                              color: Colors.amber,
+                              size: 16,
+                            ),
                             Text(
                               ' ${ground.rating}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.navy,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
                           ],
@@ -736,9 +845,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                       ground.location,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.textSecondaryLight,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -747,24 +856,29 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                       children: [
                         Text(
                           'PKR ${ground.pricePerHour.toInt()}/hr',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             color: AppColors.emeraldDark,
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.surfaceSecondaryLight,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             ground.sportType.displayName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondaryLight,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -810,19 +924,30 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Select City',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: 12),
-                ...cities.map((c) => ListTile(
-                      title: Text(c, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      trailing: _selectedCity == c ? const Icon(Icons.check, color: AppColors.emerald) : null,
-                      onTap: () {
-                        setState(() => _selectedCity = c);
-                        Navigator.pop(ctx);
-                      },
-                    )),
+                ...cities.map(
+                  (c) => ListTile(
+                    title: Text(
+                      c,
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    trailing: _selectedCity == c
+                        ? Icon(Icons.check, color: AppColors.emerald)
+                        : null,
+                    onTap: () {
+                      setState(() => _selectedCity = c);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+                ),
               ],
             ),
           ),
@@ -845,9 +970,15 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Filter Pitches', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                Text(
+                  'Filter Pitches',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 16),
-                const Text('Max Hourly Price (PKR)', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  'Max Hourly Price (PKR)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 Slider(
                   value: 6000,
                   min: 2000,
@@ -865,9 +996,14 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.emerald,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
-                    child: const Text('Apply Filters', style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      'Apply Filters',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
               ],

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+
+import 'core/utils/error_handler.dart';
+import 'core/services/auth_http.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
@@ -21,13 +25,35 @@ void main() async {
   // Initialize Supabase (if SUPABASE_URL & SUPABASE_ANON_KEY are provided)
   try {
     await SupabaseConfig.init();
-  } catch (e, st) {
-    debugPrint('GROUNDZERO: Supabase initialization failed: $e\n$st');
-    runApp(MaterialApp(home: Scaffold(body: SafeArea(child: Center(child: Padding(
-      padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('GroundZero could not start its database connection. Check your connection and try again.'),
-        FilledButton(onPressed: main, child: const Text('Try again')),
-      ])))))));
+  } catch (e) {
+    final message = e is AuthException && e.code == 'gz_configuration'
+        ? e.message
+        : e is AuthException || e is FormatException
+        ? AppErrorHandler.friendlyMessage(e)
+        : 'GroundZero could not start the sign-in service. Please try again.';
+    runApp(
+      MaterialApp(
+        home: Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(message),
+                    FilledButton(
+                      onPressed: main,
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return;
   }
 
@@ -59,11 +85,46 @@ class GroundZeroApp extends ConsumerWidget {
       themeMode: themeMode,
       routerConfig: router,
       builder: (context, child) {
-        return Center(child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500),
-          child: child ?? const SizedBox.shrink(),
-        ));
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: Column(
+              children: [
+                AuthOfflineBanner(transport: SupabaseConfig.transport),
+                Expanded(child: child ?? const SizedBox.shrink()),
+              ],
+            ),
+          ),
+        );
       },
     );
   }
+}
+
+class AuthOfflineBanner extends StatelessWidget {
+  const AuthOfflineBanner({super.key, required this.transport});
+  final AuthHttp transport;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: transport.offline,
+    builder: (context, offline, _) => !offline
+        ? const SizedBox.shrink()
+        : Material(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: SafeArea(
+              bottom: false,
+              child: Row(
+                children: [
+                  const SizedBox(width: 16),
+                  const Expanded(child: Text('You’re offline.')),
+                  TextButton(
+                    onPressed: transport.check,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+  );
 }

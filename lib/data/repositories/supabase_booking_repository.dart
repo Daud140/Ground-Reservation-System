@@ -1,5 +1,8 @@
+import '../../features/booking/models/slot_availability.dart';
 import '../../core/utils/error_handler.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../core/config/supabase_config.dart';
 import '../../features/booking/models/booking_model.dart';
 import '../../features/customer/models/ground_model.dart';
@@ -31,15 +34,20 @@ class SupabaseBookingRepository implements BookingRepository {
       customerPhone: customerMap?['phone'] as String? ?? '',
       ownerId: row['owner_id'] as String,
       date: row['booking_date'].toString().split('T').first,
+      courtName: row['court_name'] as String? ?? 'Pitch A (5v5)',
       timeSlot: row['time_slot'] as String,
       totalPrice: (row['total_price'] as num).toDouble(),
-      status: BookingStatus.values.firstWhere(
-        (s) => s.name == row['status'],
-        orElse: () => BookingStatus.pending,
-      ),
+      status: row['status'] == 'expired'
+          ? BookingStatus.cancelled
+          : BookingStatus.values.firstWhere(
+              (s) => s.name == row['status'],
+              orElse: () => BookingStatus.pending,
+            ),
       paymentMethod: row['payment_method'] as String? ?? 'JazzCash / EasyPaisa',
       qrCodeData: row['qr_code_data'] as String? ?? '',
-      createdAt: DateTime.tryParse(row['created_at'] as String? ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(row['created_at'] as String? ?? '') ??
+          DateTime.now(),
     );
   }
 
@@ -137,13 +145,48 @@ class SupabaseBookingRepository implements BookingRepository {
   }
 
   @override
+  Future<SlotAvailability> availability({
+    required String groundId,
+    required String date,
+    required String courtName,
+    required String? customerId,
+  }) async {
+    final booked = await getBookedSlotsForDate(
+      groundId: groundId,
+      date: date,
+      courtName: courtName,
+    );
+    final user = _client.auth.currentUser;
+    if (user == null || user.id != customerId || booked.isEmpty) {
+      return SlotAvailability(booked, {});
+    }
+    final rows = await _client
+        .from('bookings')
+        .select('time_slot')
+        .eq('ground_id', groundId)
+        .eq('booking_date', date)
+        .eq('court_name', courtName)
+        .eq('customer_id', user.id)
+        .inFilter('status', ['pending', 'confirmed']);
+    return SlotAvailability(
+      booked,
+      rows.map((r) => r['time_slot'] as String).toSet(),
+    );
+  }
+
+  @override
   Future<bool> isSlotAvailable({
     required String groundId,
     required String date,
     required String timeSlot,
+    String? courtName,
   }) async {
-    final booked = await getBookedSlotsForDate(groundId: groundId, date: date);
-    return !booked.contains(timeSlot);
+    final booked = await getBookedSlotsForDate(
+      groundId: groundId,
+      date: date,
+      courtName: courtName,
+    );
+    return !SlotAvailability(booked, {}).blocked(timeSlot);
   }
 
   @override
@@ -174,7 +217,7 @@ class SupabaseBookingRepository implements BookingRepository {
       return _mapBookingRow(row);
     } on PostgrestException catch (e) {
       AppErrorHandler.logDatabaseError(e);
-      throw Exception(e.message);
+      rethrow;
     } catch (e) {
       if (e is Exception) rethrow;
       throw Exception('Unable to complete booking. Please try again.');
@@ -189,10 +232,7 @@ class SupabaseBookingRepository implements BookingRepository {
     try {
       await _client.rpc(
         'update_booking_status',
-        params: {
-          'p_booking_id': bookingId,
-          'p_new_status': newStatus.name,
-        },
+        params: {'p_booking_id': bookingId, 'p_new_status': newStatus.name},
       );
     } on PostgrestException catch (e) {
       AppErrorHandler.logDatabaseError(e);

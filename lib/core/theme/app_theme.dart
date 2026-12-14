@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../constants/app_colors.dart';
 
 /// Centralized Material 3 Theme for GroundZero ("Arena & Turf OS")
@@ -11,6 +12,10 @@ class AppTheme {
   // ---------------------------------------------------------------------------
   // DESIGN TOKENS & DIMENSIONS
   // ---------------------------------------------------------------------------
+  static const gaps = <double>[4, 8, 12, 16, 24];
+  static const typeScale = <double>[12, 14, 16, 20, 24, 32];
+  static const limeFill = Color(0xffc6f432);
+  static const ink = Color(0xff0b1220);
   static const double cardRadius = 20.0;
   static const double buttonRadius = 16.0;
   static const double inputRadius = 14.0;
@@ -33,7 +38,7 @@ class AppTheme {
   static const Color navyLight = Color(0xFF1E293B);
   static const Color navyLighter = Color(0xFF334155);
 
-  static const Color backgroundLight = Color(0xFFF8FAFC);
+  static const Color backgroundLight = Color(0xFFF6F8EF);
   static const Color surfaceLight = Color(0xFFFFFFFF);
   static const Color surfaceSecondaryLight = Color(0xFFF1F5F9);
   static const Color borderLight = Color(0xFFE2E8F0);
@@ -77,61 +82,61 @@ class AppTheme {
   // SOFT SHADOWS
   // ---------------------------------------------------------------------------
   static List<BoxShadow> get softShadowLight => [
-        BoxShadow(
-          color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-          offset: const Offset(0, 6),
-          blurRadius: 18,
-          spreadRadius: 0,
-        ),
-        BoxShadow(
-          color: emerald.withValues(alpha: 0.03),
-          offset: const Offset(0, 2),
-          blurRadius: 6,
-          spreadRadius: 0,
-        ),
-      ];
+    BoxShadow(
+      color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+      offset: const Offset(0, 6),
+      blurRadius: 18,
+      spreadRadius: 0,
+    ),
+    BoxShadow(
+      color: emerald.withValues(alpha: 0.03),
+      offset: const Offset(0, 2),
+      blurRadius: 6,
+      spreadRadius: 0,
+    ),
+  ];
 
   static List<BoxShadow> get buttonShadow => [
-        BoxShadow(
-          color: emerald.withValues(alpha: 0.38),
-          offset: const Offset(0, 6),
-          blurRadius: 16,
-          spreadRadius: 0,
-        ),
-      ];
+    BoxShadow(
+      color: emerald.withValues(alpha: 0.38),
+      offset: const Offset(0, 6),
+      blurRadius: 16,
+      spreadRadius: 0,
+    ),
+  ];
 
   static List<BoxShadow> get softShadowDark => [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.35),
-          offset: const Offset(0, 4),
-          blurRadius: 16,
-          spreadRadius: 0,
-        ),
-      ];
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.35),
+      offset: const Offset(0, 4),
+      blurRadius: 16,
+      spreadRadius: 0,
+    ),
+  ];
 
   // ---------------------------------------------------------------------------
   // REUSABLE CARD DECORATIONS
   // ---------------------------------------------------------------------------
   static BoxDecoration get cardDecoration => BoxDecoration(
-        color: surfaceLight,
-        borderRadius: BorderRadius.circular(cardRadius),
-        border: Border.all(color: borderLight, width: 1.2),
-        boxShadow: softShadowLight,
-      );
+    color: surfaceLight,
+    borderRadius: BorderRadius.circular(cardRadius),
+    border: Border.all(color: borderLight, width: 1.2),
+    boxShadow: softShadowLight,
+  );
 
   static BoxDecoration get selectedCardDecoration => BoxDecoration(
-        color: surfaceLight,
-        borderRadius: BorderRadius.circular(cardRadius),
-        border: Border.all(color: emerald, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: emerald.withValues(alpha: 0.15),
-            offset: const Offset(0, 8),
-            blurRadius: 20,
-            spreadRadius: 0,
-          ),
-        ],
-      );
+    color: surfaceLight,
+    borderRadius: BorderRadius.circular(cardRadius),
+    border: Border.all(color: emerald, width: 2),
+    boxShadow: [
+      BoxShadow(
+        color: emerald.withValues(alpha: 0.15),
+        offset: const Offset(0, 8),
+        blurRadius: 20,
+        spreadRadius: 0,
+      ),
+    ],
+  );
 
   // ---------------------------------------------------------------------------
   // THEME DATA
@@ -140,12 +145,20 @@ class AppTheme {
     final fontName = GoogleFonts.plusJakartaSans().fontFamily;
 
     return ThemeData(
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          backgroundColor: limeFill,
+          foregroundColor: ink,
+        ),
+      ),
       useMaterial3: true,
       brightness: Brightness.light,
       fontFamily: fontName,
       colorScheme: const ColorScheme(
         brightness: Brightness.light,
-        primary: emerald,
+        primary: Color(0xff3f7d00),
         onPrimary: Colors.white,
         primaryContainer: emeraldContainer,
         onPrimaryContainer: navy,
@@ -176,7 +189,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surfaceLight,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 16,
+        ),
         hintStyle: const TextStyle(
           color: AppColors.textMutedLight,
           fontSize: 14,
@@ -232,12 +248,20 @@ class AppTheme {
     final fontName = GoogleFonts.plusJakartaSans().fontFamily;
 
     return ThemeData(
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          backgroundColor: limeFill,
+          foregroundColor: ink,
+        ),
+      ),
       useMaterial3: true,
       brightness: Brightness.dark,
       fontFamily: fontName,
       colorScheme: const ColorScheme(
         brightness: Brightness.dark,
-        primary: emerald,
+        primary: limeFill,
         onPrimary: navy,
         primaryContainer: navyLighter,
         onPrimaryContainer: Colors.white,
@@ -307,12 +331,7 @@ class GradientButton extends StatelessWidget {
     final isEnabled = onPressed != null && !isLoading;
     final effectiveGradient = isEnabled
         ? (gradient ?? AppTheme.primaryGradient)
-        : LinearGradient(
-            colors: [
-              Colors.grey.shade400,
-              Colors.grey.shade500,
-            ],
-          );
+        : LinearGradient(colors: [Colors.grey.shade400, Colors.grey.shade500]);
 
     return Container(
       width: width,
@@ -345,16 +364,14 @@ class GradientButton extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (icon != null) ...[
-                          icon!,
-                          const SizedBox(width: 8),
-                        ],
+                        if (icon != null) ...[icon!, const SizedBox(width: 8)],
                         Flexible(
                           child: Text(
                             text,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: textStyle ??
+                            style:
+                                textStyle ??
                                 const TextStyle(
                                   color: Colors.white,
                                   fontSize: 16,

@@ -1,3 +1,7 @@
+import 'package:latlong2/latlong.dart';
+
+import 'venue_point.dart';
+
 enum SportType {
   football,
   cricket,
@@ -49,6 +53,8 @@ class GroundModel {
   final SportType sportType;
   final String location;
   final String address;
+  final LatLng? point;
+  final Map<int, ({String open, String close, bool closed})> hours;
   final double pricePerHour;
   final double rating;
   final int reviewsCount;
@@ -70,6 +76,8 @@ class GroundModel {
     required this.sportType,
     required this.location,
     required this.address,
+    this.point,
+    this.hours = const {},
     required this.pricePerHour,
     required this.rating,
     required this.reviewsCount,
@@ -85,7 +93,9 @@ class GroundModel {
     this.peakHourSurcharge = true,
   });
 
-  String get primaryImage => images.isNotEmpty ? images.first : 'assets/images/ground_futsal_rawal.jpg';
+  String get primaryImage => images.isNotEmpty
+      ? images.first
+      : 'assets/images/ground_futsal_rawal.jpg';
 
   Map<String, dynamic> toJson() {
     return {
@@ -95,6 +105,18 @@ class GroundModel {
       'sportType': sportType.name,
       'location': location,
       'address': address,
+      if (point != null) 'latitude': point!.latitude,
+      if (point != null) 'longitude': point!.longitude,
+      if (hours.isNotEmpty)
+        'hours': [
+          for (final day in hours.entries)
+            {
+              'weekday': day.key,
+              'opens_at': day.value.open,
+              'closes_at': day.value.close,
+              'is_closed': day.value.closed,
+            },
+        ],
       'pricePerHour': pricePerHour,
       'rating': rating,
       'reviewsCount': reviewsCount,
@@ -122,6 +144,8 @@ class GroundModel {
       ),
       location: json['location'] as String,
       address: json['address'] as String,
+      point: VenuePoint.read(json),
+      hours: parseHours(json['hours']),
       pricePerHour: (json['pricePerHour'] as num).toDouble(),
       rating: (json['rating'] as num).toDouble(),
       reviewsCount: (json['reviewsCount'] as num).toInt(),
@@ -138,6 +162,22 @@ class GroundModel {
     );
   }
 
+  static Map<int, ({String open, String close, bool closed})> parseHours(
+    Object? data,
+  ) => {
+    if (data is List)
+      for (final day in data)
+        if (day is Map &&
+            day['weekday'] is int &&
+            day['opens_at'] is String &&
+            day['closes_at'] is String)
+          day['weekday'] as int: (
+            open: day['opens_at'] as String,
+            close: day['closes_at'] as String,
+            closed: day['is_closed'] == true,
+          ),
+  };
+
   GroundModel copyWith({
     String? id,
     String? ownerId,
@@ -145,6 +185,7 @@ class GroundModel {
     SportType? sportType,
     String? location,
     String? address,
+    LatLng? point,
     double? pricePerHour,
     double? rating,
     int? reviewsCount,
@@ -166,6 +207,8 @@ class GroundModel {
       sportType: sportType ?? this.sportType,
       location: location ?? this.location,
       address: address ?? this.address,
+      point: point ?? this.point,
+      hours: hours,
       pricePerHour: pricePerHour ?? this.pricePerHour,
       rating: rating ?? this.rating,
       reviewsCount: reviewsCount ?? this.reviewsCount,

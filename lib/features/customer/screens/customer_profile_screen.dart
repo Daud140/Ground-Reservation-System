@@ -1,7 +1,10 @@
+import 'player_tour.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/router/route_names.dart';
@@ -12,7 +15,9 @@ import '../../auth/providers/auth_provider.dart';
 import '../../auth/screens/password_screen.dart';
 
 class CustomerProfileScreen extends ConsumerWidget {
-  const CustomerProfileScreen({super.key});
+  final VoidCallback? onReplayTour;
+  const CustomerProfileScreen({super.key, this.onReplayTour, this.onBookings});
+  final VoidCallback? onBookings;
 
   Future<void> _pickAndUploadAvatar(
     BuildContext context,
@@ -21,14 +26,19 @@ class CustomerProfileScreen extends ConsumerWidget {
   ) async {
     if (user == null) return;
     final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+    );
     if (picked == null) return;
 
     try {
       String? newAvatarUrl;
       if (SupabaseConfig.isReady) {
         final bytes = await picked.readAsBytes();
-        final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+        final ext = picked.name.contains('.')
+            ? picked.name.split('.').last
+            : 'jpg';
         newAvatarUrl = await SupabaseStorageService.instance.uploadAvatar(
           userId: user.id,
           bytes: bytes,
@@ -38,14 +48,16 @@ class CustomerProfileScreen extends ConsumerWidget {
         newAvatarUrl = picked.path;
       }
 
-      await ref.read(authProvider.notifier).updateProfile(
+      await ref
+          .read(authProvider.notifier)
+          .updateProfile(
             name: user.name,
             phone: user.phone,
             avatarUrl: newAvatarUrl,
           );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Profile photo updated!'),
             backgroundColor: AppColors.emerald,
           ),
@@ -68,27 +80,20 @@ class CustomerProfileScreen extends ConsumerWidget {
     final authState = ref.watch(authProvider);
     final themeMode = ref.watch(themeProvider);
     final user = authState.user;
-    final isDark = themeMode == ThemeMode.dark;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'My Profile',
           style: TextStyle(
-            color: AppColors.navy,
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 17,
             fontWeight: FontWeight.w800,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined, color: AppColors.navy),
-            onPressed: () {},
-          ),
-        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -106,20 +111,29 @@ class CustomerProfileScreen extends ConsumerWidget {
                         decoration: BoxDecoration(
                           color: AppColors.emeraldContainer,
                           shape: BoxShape.circle,
-                          border: Border.all(color: AppColors.emerald, width: 2),
-                          image: (user?.avatarUrl != null && user!.avatarUrl!.startsWith('http'))
+                          border: Border.all(
+                            color: AppColors.emerald,
+                            width: 2,
+                          ),
+                          image:
+                              (user?.avatarUrl != null &&
+                                  user!.avatarUrl!.startsWith('http'))
                               ? DecorationImage(
                                   image: NetworkImage(user.avatarUrl!),
                                   fit: BoxFit.cover,
                                 )
                               : null,
                         ),
-                        child: (user?.avatarUrl != null && user!.avatarUrl!.startsWith('http'))
+                        child:
+                            (user?.avatarUrl != null &&
+                                user!.avatarUrl!.startsWith('http'))
                             ? null
                             : Center(
                                 child: Text(
-                                  (user?.name.isNotEmpty == true) ? user!.name[0] : 'A',
-                                  style: const TextStyle(
+                                  (user?.name.isNotEmpty == true)
+                                      ? user!.name[0]
+                                      : 'A',
+                                  style: TextStyle(
                                     fontSize: 34,
                                     fontWeight: FontWeight.w900,
                                     color: AppColors.emeraldDark,
@@ -128,49 +142,64 @@ class CustomerProfileScreen extends ConsumerWidget {
                               ),
                       ),
                       if (user?.isDemo != true)
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: GestureDetector(
-                          onTap: () => _pickAndUploadAvatar(context, ref, user),
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: const BoxDecoration(
-                              color: AppColors.navy,
-                              shape: BoxShape.circle,
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: GestureDetector(
+                            onTap: () =>
+                                _pickAndUploadAvatar(context, ref, user),
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: const BoxDecoration(
+                                color: AppColors.navy,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.camera_alt,
+                                color: Colors.white,
+                                size: 14,
+                              ),
                             ),
-                            child: const Icon(Icons.camera_alt, color: Colors.white, size: 14),
                           ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   Text(
                     user?.name ?? 'Ali Raza',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.navy,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     user?.isDemo == true ? 'Demo account' : (user?.phone ?? ''),
-                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.limeContainer,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.workspace_premium, color: AppColors.limeDark, size: 16),
+                        Icon(
+                          Icons.workspace_premium,
+                          color: AppColors.limeDark,
+                          size: 16,
+                        ),
                         SizedBox(width: 4),
                         Text(
                           'Pro Striker • Rank 4',
@@ -192,11 +221,26 @@ class CustomerProfileScreen extends ConsumerWidget {
             // Player Stats Row
             Row(
               children: [
-                _buildStatPill('16', 'Matches Played', Icons.sports_soccer),
+                _buildStatPill(
+                  context,
+                  '16',
+                  'Matches Played',
+                  Icons.sports_soccer,
+                ),
                 const SizedBox(width: 10),
-                _buildStatPill('4', 'Favorite Pitches', Icons.favorite_border),
+                _buildStatPill(
+                  context,
+                  '4',
+                  'Favorite Pitches',
+                  Icons.favorite_border,
+                ),
                 const SizedBox(width: 10),
-                _buildStatPill('4.9', 'Fair Play Score', Icons.star_border),
+                _buildStatPill(
+                  context,
+                  '4.9',
+                  'Fair Play Score',
+                  Icons.star_border,
+                ),
               ],
             ),
 
@@ -206,7 +250,9 @@ class CustomerProfileScreen extends ConsumerWidget {
             if (!SupabaseConfig.isReady) ...[
               GestureDetector(
                 onTap: () async {
-                  await ref.read(authProvider.notifier).quickDemoLogin(UserRole.owner);
+                  await ref
+                      .read(authProvider.notifier)
+                      .quickDemoLogin(UserRole.owner);
                   if (context.mounted && ref.read(authProvider).isOwner) {
                     context.go(AppRoutes.ownerRoot);
                   }
@@ -237,10 +283,14 @@ class CustomerProfileScreen extends ConsumerWidget {
                           color: Colors.white.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.stadium_outlined, color: Colors.white, size: 22),
+                        child: Icon(
+                          Icons.stadium_outlined,
+                          color: Colors.white,
+                          size: 22,
+                        ),
                       ),
                       const SizedBox(width: 14),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -255,12 +305,19 @@ class CustomerProfileScreen extends ConsumerWidget {
                             SizedBox(height: 2),
                             Text(
                               'Manage Apex Arena slots & bookings',
-                              style: TextStyle(color: Colors.white70, fontSize: 11),
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 16),
+                      Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
                     ],
                   ),
                 ),
@@ -269,77 +326,113 @@ class CustomerProfileScreen extends ConsumerWidget {
             ],
 
             // Activity Group
-            _buildSectionHeader('My Activity'),
-            _buildProfileTile(
-              Icons.calendar_month_outlined,
-              'My Bookings',
-              'View upcoming matches & digital passes',
-              onTap: () {},
-            ),
-            _buildProfileTile(
-              Icons.bookmark_outline,
-              'Saved Pitches',
-              'Quick access to your regular grounds',
-              onTap: () {},
-            ),
-            _buildProfileTile(
-              Icons.payment_outlined,
-              'Payment Methods',
-              'JazzCash, EasyPaisa, Visa / Mastercard',
-              onTap: () {},
-            ),
+            if (onBookings != null)
+              _buildProfileTile(
+                context,
+                Icons.calendar_month_outlined,
+                'My Bookings',
+                'View upcoming matches & digital passes',
+                onTap: onBookings!,
+              ),
 
             const SizedBox(height: 16),
 
             // Preferences Group
-            _buildSectionHeader('Preferences & Settings'),
-            if (SupabaseConfig.isReady && user != null &&
+            _buildSectionHeader(context, 'Preferences & Settings'),
+            if (SupabaseConfig.isReady &&
+                user != null &&
                 SupabaseConfig.client.auth.currentUser?.id == user.id &&
                 !user.isDemo)
               _buildProfileTile(
-                Icons.lock_outline, 'Change password', 'Update your account password',
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => PasswordScreen(client: SupabaseConfig.client),
-                )),
+                context,
+                Icons.lock_outline,
+                'Change password',
+                'Update your account password',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        PasswordScreen(client: SupabaseConfig.client),
+                  ),
+                ),
               ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: AppColors.surfaceSecondaryLight,
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.dark_mode_outlined, color: AppColors.navy, size: 20),
+                  Icon(
+                    Icons.dark_mode_outlined,
+                    color: Theme.of(context).colorScheme.onSurface,
+                    size: 20,
+                  ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Dark Mode',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy),
+                      'Appearance',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                  Switch(
-                    value: isDark,
-                    activeThumbColor: AppColors.emerald,
-                    onChanged: (val) {
-                      ref.read(themeProvider.notifier).toggleTheme();
+                  DropdownButton<ThemeMode>(
+                    value: themeMode,
+                    items: [
+                      for (final mode in ThemeMode.values)
+                        DropdownMenuItem(
+                          value: mode,
+                          child: Text(
+                            mode.name[0].toUpperCase() + mode.name.substring(1),
+                          ),
+                        ),
+                    ],
+                    onChanged: (mode) {
+                      if (mode != null) {
+                        ref.read(themeProvider.notifier).setTheme(mode);
+                      }
                     },
                   ),
                 ],
               ),
             ),
+            if (onReplayTour != null)
+              _buildProfileTile(
+                context,
+                Icons.replay,
+                'Replay tour',
+                'Explore the six player shortcuts',
+                onTap: onReplayTour!,
+              ),
             _buildProfileTile(
+              context,
               Icons.notifications_none_outlined,
               'Notifications',
-              'Match reminders & slot drop alerts',
-              onTap: () {},
+              'View recent updates',
+              onTap: () => showAlerts(context),
             ),
             _buildProfileTile(
+              context,
               Icons.help_outline_rounded,
               'Help & Support',
-              'WhatsApp 24/7 pitch support desk',
-              onTap: () {},
+              'Contact the GroundZero team',
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('GroundZero support'),
+                  content: const SelectableText('groundzero140@gmail.com'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(c),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ),
             ),
 
             const SizedBox(height: 16),
@@ -347,28 +440,47 @@ class CustomerProfileScreen extends ConsumerWidget {
             // Log Out Button
             ListTile(
               onTap: () async {
-                final confirmed = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
-                  title: const Text('Log out of GroundZero?'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Stay signed in')),
-                    FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Log out')),
-                  ],
-                ));
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (dialog) => AlertDialog(
+                    title: Text('Log out of GroundZero?'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialog, false),
+                        child: Text('Stay signed in'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(dialog, true),
+                        child: Text('Log out'),
+                      ),
+                    ],
+                  ),
+                );
                 if (confirmed != true || !context.mounted) return;
                 try {
                   await ref.read(authProvider.notifier).signOut();
                 } catch (_) {
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not log out. Check your connection and retry.')));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Could not log out. Check your connection and retry.',
+                        ),
+                      ),
+                    );
+                  }
                   return;
                 }
                 if (context.mounted) {
                   context.go(AppRoutes.login);
                 }
               },
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
               tileColor: const Color(0xFFFEE2E2),
-              leading: const Icon(Icons.logout_rounded, color: AppColors.error),
-              title: const Text(
+              leading: Icon(Icons.logout_rounded, color: AppColors.error),
+              title: Text(
                 'Log Out',
                 style: TextStyle(
                   color: AppColors.error,
@@ -385,14 +497,19 @@ class CustomerProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatPill(String value, String label, IconData icon) {
+  Widget _buildStatPill(
+    BuildContext context,
+    String value,
+    String label,
+    IconData icon,
+  ) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
         decoration: BoxDecoration(
-          color: AppColors.surfaceSecondaryLight,
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.borderLight),
+          border: Border.all(color: Theme.of(context).colorScheme.outline),
         ),
         child: Column(
           children: [
@@ -400,19 +517,19 @@ class CustomerProfileScreen extends ConsumerWidget {
             const SizedBox(height: 6),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w900,
-                color: AppColors.navy,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
-                color: AppColors.textSecondaryLight,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -422,34 +539,61 @@ class CustomerProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionHeader(BuildContext context, String title) {
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 10, left: 4),
         child: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w800,
-            color: AppColors.navy,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
       ),
     );
   }
 
-  Widget _buildProfileTile(IconData icon, String title, String subtitle, {required VoidCallback onTap}) {
+  Widget _buildProfileTile(
+    BuildContext context,
+    IconData icon,
+    String title,
+    String subtitle, {
+    required VoidCallback onTap,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        tileColor: AppColors.surfaceSecondaryLight,
+        tileColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         onTap: onTap,
-        leading: Icon(icon, color: AppColors.navy, size: 20),
-        title: Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight)),
-        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.textMutedLight),
+        leading: Icon(
+          icon,
+          color: Theme.of(context).colorScheme.onSurface,
+          size: 20,
+        ),
+        title: Text(
+          title,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(
+            fontSize: 11,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        trailing: Icon(
+          Icons.arrow_forward_ios_rounded,
+          size: 14,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }

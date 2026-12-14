@@ -1,12 +1,19 @@
+import 'dart:async';
+
+import '../models/slot_availability.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../data/repositories/payment_repository.dart';
+import '../../../data/repositories/pitch_service.dart';
+import 'held_checkout.dart';
 import '../../../data/repositories/repository_providers.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../customer/models/ground_model.dart';
@@ -26,7 +33,6 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
   String _selectedCourt = 'Pitch A (5v5)';
   String? _selectedTimeSlot;
   bool _isBookingLoading = false;
-  Set<String> _bookedSlots = {};
   PaymentProviderOption _selectedPayment = PaymentProviderOption.jazzcash;
 
   final List<String> _morningSlots = [
@@ -51,34 +57,296 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
     '11:00 PM - 12:00 AM',
   ];
 
+  int _generation = 0;
+  int _minutes = 60;
+  List<Pitch>? _pitches;
+  bool _legacy = false;
+  Map<String, PitchSlot> _options = {};
+  StreamSubscription<void>? _updates;
+  String? _watchedPitch;
+  Pitch? get _pitch =>
+      _pitches?.where((p) => p.name == _selectedCourt).firstOrNull;
+
+  List<String> _section(List<String> fallback, int first, int end) {
+    if (_pitches == null) return fallback;
+    return [
+      for (final slot in _options.values)
+        if ((slot.start.hour + 5) % 24 >= first &&
+            (slot.start.hour + 5) % 24 < end)
+          slot.label,
+    ];
+  }
+
+  void _stopUpdates() {
+    _watchedPitch = null;
+    unawaited(_updates?.cancel());
+    _updates = null;
+  }
+
+  void _watch(PitchService service, String id) {
+    if (_watchedPitch == id) return;
+    _stopUpdates();
+    _watchedPitch = id;
+    _updates = service
+        .changes(id)
+        .listen(
+          (_) {
+            if (mounted && _watchedPitch == id && !_isBookingLoading) {
+              _loadBookedSlots();
+            }
+          },
+          onError: (Object _) {
+            // The six-second refresh remains active.
+            if (mounted && _watchedPitch == id) _stopUpdates();
+          },
+        );
+  }
+
+  Timer? _timer;
+  late Future<GroundModel?> _ground;
+  SlotAvailability? _slots;
+  bool _unavailable = false;
+  DateTime get _today => DateTime.now().toUtc().add(const Duration(hours: 5));
+  // The selected value already represents the Karachi calendar day.
+  // Keep the database key independent of locale data and device time zone.
+  String get _bookingDay => _selectedDate.toIso8601String().substring(0, 10);
+  bool _past(String label) {
+    // The schedule RPC has already applied server time and the venue lead time.
+    if (_pitch != null) return false;
+    final start = SlotAvailability.range(label)?.$1;
+    if (start == null) return true;
+    return !DateTime.utc(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    ).add(Duration(minutes: start)).isAfter(_today);
+  }
+
   @override
   void initState() {
     super.initState();
-    _selectedDate = DateTime.now();
-    _selectedTimeSlot = '08:00 PM - 09:00 PM'; // Pre-selected as shown in UI
-    Future.microtask(_loadBookedSlots);
+    _selectedDate = _today;
+    _ground = ref.read(groundRepositoryProvider).getGroundById(widget.groundId);
+    _resetSlots();
   }
 
-  Future<void> _loadBookedSlots() async {
+  @override
+  void didUpdateWidget(covariant SlotBookingScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.groundId != widget.groundId) {
+      _ground = ref
+          .read(groundRepositoryProvider)
+          .getGroundById(widget.groundId);
+      _selectedCourt = 'Pitch A (5v5)';
+      _pitches = null;
+      _legacy = false;
+      _minutes = 60;
+      _stopUpdates();
+      _resetSlots();
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopUpdates();
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _resetSlots() {
+    _timer?.cancel();
+    _options = {};
+    _slots = null;
+    _unavailable = false;
+    _selectedTimeSlot = null;
+    _loadBookedSlots();
+  }
+
+  Future<void> _loadBookedSlots({String? lost}) async {
+    final generation = ++_generation;
+    _timer?.cancel();
     try {
-      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
-      final booked = await ref.read(bookingRepositoryProvider).getBookedSlotsForDate(
-            groundId: widget.groundId,
-            date: dateStr,
-            courtName: _selectedCourt,
-          );
-      if (!mounted) return;
-      setState(() {
-        _bookedSlots = booked;
-        if (_selectedTimeSlot != null && _bookedSlots.contains(_selectedTimeSlot)) {
-          _selectedTimeSlot = null;
+      final service = ref.read(pitchServiceProvider);
+      if (service != null && _pitches == null && !_legacy) {
+        final pitches = await service
+            .pitches(widget.groundId)
+            .timeout(const Duration(seconds: 8));
+        if (!mounted || generation != _generation) return;
+        _legacy = pitches == null;
+        _pitches = pitches;
+        if (pitches != null && pitches.isNotEmpty) {
+          _selectedCourt = pitches.first.name;
         }
+      }
+      final pitch = _pitch;
+      final SlotAvailability result;
+      if (service != null && _pitches != null) {
+        if (pitch == null) {
+          result = const SlotAvailability({}, {});
+        } else {
+          _watch(service, pitch.id);
+          final rows = await service
+              .schedule(widget.groundId, pitch.id, _bookingDay, _minutes)
+              .timeout(const Duration(seconds: 8));
+          if (!mounted || generation != _generation) return;
+          _options = {for (final r in rows) r.label: r};
+          // Rows already represent full candidate intervals, never expand an overlap twice.
+          result = SlotAvailability.exact(
+            {
+              for (final r in rows)
+                if (r.state != 'open') r.label,
+            },
+            {
+              for (final r in rows)
+                if (r.state == 'yours') r.label,
+            },
+          );
+        }
+      } else {
+        result = await ref
+            .read(bookingRepositoryProvider)
+            .availability(
+              groundId: widget.groundId,
+              date: _bookingDay,
+              courtName: _selectedCourt,
+              customerId: ref.read(authProvider).user?.id,
+            )
+            .timeout(const Duration(seconds: 8));
+      }
+      if (!mounted || generation != _generation) return;
+      final previous = lost ?? _selectedTimeSlot;
+      final taken =
+          previous != null &&
+          (lost != null ||
+              result.blocked(previous) ||
+              _past(previous) ||
+              (pitch != null && !_options.containsKey(previous)));
+      setState(() {
+        _slots = result;
+        _unavailable = false;
+        if (taken) _selectedTimeSlot = null;
       });
-    } catch (_) {}
+      if (taken &&
+          !_isBookingLoading &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        final other = result.alternatives(
+          previous,
+          (pitch != null
+                  ? _options.keys
+                  : [..._morningSlots, ..._afternoonSlots, ..._eveningSlots])
+              .where((s) => !_past(s)),
+        );
+        final hint = other.isEmpty
+            ? 'Try another pitch or day.'
+            : 'Nearest available times are ${other.join(' and ')}.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Someone just took this slot. $hint')),
+        );
+      }
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _slots = null;
+          _unavailable = true;
+          _selectedTimeSlot = null;
+        });
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        _scheduleRefresh();
+      }
+    }
+  }
+
+  void _scheduleRefresh() {
+    _timer = Timer(const Duration(seconds: 6), () {
+      if (!mounted) return;
+      if (_isBookingLoading ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) {
+        _scheduleRefresh();
+        return;
+      }
+      _loadBookedSlots();
+    });
+  }
+
+  Future<void> _reserve(Pitch pitch, PitchSlot option) async {
+    final service = ref.read(pitchServiceProvider)!;
+    final groundId = widget.groundId;
+    final method = _selectedPayment;
+    _timer?.cancel();
+    _generation++;
+    setState(() => _isBookingLoading = true);
+    PitchHold? active;
+    bool booked = false;
+    bool uncertain = false;
+    bool conflict = false;
+    String? message;
+    try {
+      final hold = await service
+          .hold(groundId, pitch.id, option.start, _minutes, method)
+          .timeout(const Duration(seconds: 15));
+      active = hold;
+      if (!mounted || groundId != widget.groundId) return;
+      final result = await showDialog<CheckoutResult>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => HeldCheckout(
+          hold: hold,
+          service: service,
+          payments: ref.read(paymentRepositoryProvider),
+          method: method,
+          summary: '${pitch.name} · $_bookingDay\n${option.label}',
+        ),
+      );
+      booked = result == CheckoutResult.booked;
+      uncertain = result == CheckoutResult.uncertain;
+      if (!mounted || groundId != widget.groundId) return;
+      if (booked) {
+        context.pushReplacement('/customer/ticket/${hold.id}');
+      } else {
+        message = switch (result) {
+          CheckoutResult.expired => 'Your hold expired. Choose a new time.',
+          CheckoutResult.failed =>
+            'Payment failed. Choose a slot to try again.',
+          CheckoutResult.uncertain =>
+            'Payment status is unclear. Check My Games before paying again.',
+          _ => 'Hold cancelled.',
+        };
+      }
+    } catch (e) {
+      message = AppErrorHandler.friendlyMessage(e);
+      conflict = active == null && message.contains('already reserved');
+    } finally {
+      if (active != null && !booked && !uncertain) {
+        try {
+          await service.release(active.id).timeout(const Duration(seconds: 5));
+        } catch (_) {
+          message = 'Could not verify release. Unpaid holds expire automatically. Check My Games.';
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _isBookingLoading = false;
+          _selectedTimeSlot = null;
+        });
+        if (!booked && groundId == widget.groundId) {
+          if (!conflict && message != null) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(message)));
+          }
+          _loadBookedSlots(lost: conflict ? option.label : null);
+        }
+      }
+    }
   }
 
   Future<void> _handleConfirmBooking(GroundModel ground) async {
-    if (_selectedTimeSlot == null) {
+    if (_isBookingLoading ||
+        _slots == null ||
+        _selectedTimeSlot == null ||
+        _past(_selectedTimeSlot!)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select an available time slot')),
       );
@@ -90,13 +358,31 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
         context: context,
         builder: (dialog) => AlertDialog(
           title: const Text('Demo checkout'),
-          content: Text('${ground.name}\n$_selectedTimeSlot\n${_selectedPayment.displayName} • PKR ${ground.pricePerHour.toInt()}\n\nThis is a simulation. No money was charged or time slot reserved.'),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Done'))],
+          content: Text(
+            '${ground.name}\n$_selectedTimeSlot\n${_selectedPayment.displayName} • PKR ${ground.pricePerHour.toInt()}\n\nThis is a simulation. No money was charged or time slot reserved.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Done'),
+            ),
+          ],
         ),
       );
       return;
     }
 
+    final pitch = _pitch;
+    if (pitch != null) {
+      final option = _options[_selectedTimeSlot];
+      if (option == null || option.state != 'open') return;
+      await _reserve(pitch, option);
+      return;
+    }
+    _timer?.cancel();
+    _generation++;
+    final requested = _selectedTimeSlot!;
+    bool created = false;
     setState(() => _isBookingLoading = true);
 
     try {
@@ -104,7 +390,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
       final user = authState.user;
       final bookingRepo = ref.read(bookingRepositoryProvider);
 
-      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      final dateStr = _bookingDay;
       final bookingId = 'GZ-${const Uuid().v4().substring(0, 6).toUpperCase()}';
 
       final newBooking = BookingModel(
@@ -118,7 +404,8 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
         customerPhone: user?.phone ?? '+92 300 1234567',
         ownerId: ground.ownerId,
         date: dateStr,
-        timeSlot: _selectedTimeSlot!,
+        timeSlot: requested,
+        courtName: _selectedCourt,
         totalPrice: ground.pricePerHour,
         status: BookingStatus.pending,
         paymentMethod: _selectedPayment.displayName,
@@ -131,6 +418,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
         courtName: _selectedCourt,
       );
 
+      created = true;
       final paymentRepo = ref.read(paymentRepositoryProvider);
       final idempotencyKey = const Uuid().v4();
       final session = await paymentRepo.createPaymentSession(
@@ -142,7 +430,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
       if (!mounted) return;
 
       if (_selectedPayment == PaymentProviderOption.payAtVenue) {
-        context.pushReplacement('/customer/ticket/${createdBooking.id}', extra: createdBooking);
+        context.pushReplacement(
+          '/customer/ticket/${createdBooking.id}',
+          extra: createdBooking,
+        );
         return;
       }
 
@@ -157,36 +448,51 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
       }
     } catch (e) {
       if (!mounted) return;
+      final message = AppErrorHandler.friendlyMessage(e);
+      if (!created &&
+          (message.contains('already reserved') ||
+              e.toString().toLowerCase().contains('double-booking'))) {
+        setState(() => _isBookingLoading = false);
+        await _loadBookedSlots(lost: requested);
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppErrorHandler.friendlyMessage(e)),
-          backgroundColor: AppColors.error,
-        ),
+        SnackBar(content: Text(message), backgroundColor: AppColors.error),
       );
     } finally {
-      if (mounted) setState(() => _isBookingLoading = false);
+      if (mounted && _isBookingLoading) {
+        setState(() {
+          _isBookingLoading = false;
+          if (created) _selectedTimeSlot = null;
+        });
+        _loadBookedSlots();
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final groundRepo = ref.watch(groundRepositoryProvider);
-
     return FutureBuilder<GroundModel?>(
-      future: groundRepo.getGroundById(widget.groundId),
+      future: _ground,
       builder: (context, snapshot) {
         final ground = snapshot.data;
 
         if (ground == null) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator(color: AppColors.emerald)),
+            body: Center(
+              child: CircularProgressIndicator(color: AppColors.emerald),
+            ),
           );
         }
 
-        final double baseRate = ground.pricePerHour;
+        final quote = _options[_selectedTimeSlot];
+        final double baseRate = quote != null
+            ? quote.basePaisa / 100
+            : ground.pricePerHour * _minutes / 60;
         const double serviceFee = 200.0;
         const double platformDiscount = 500.0;
-        final double totalPayable = (baseRate + serviceFee - platformDiscount).clamp(0, 99999);
+        final double totalPayable = (baseRate + serviceFee - platformDiscount)
+            .clamp(0, double.infinity);
 
         return Scaffold(
           backgroundColor: Colors.white,
@@ -194,7 +500,11 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
             backgroundColor: Colors.white,
             elevation: 0,
             leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.navy, size: 20),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.navy,
+                size: 20,
+              ),
               onPressed: () => context.pop(),
             ),
             title: Text(
@@ -207,7 +517,11 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
             ),
             actions: [
               IconButton(
-                icon: const Icon(Icons.info_outline_rounded, color: AppColors.navy, size: 22),
+                icon: const Icon(
+                  Icons.info_outline_rounded,
+                  color: AppColors.navy,
+                  size: 22,
+                ),
                 onPressed: () {},
               ),
             ],
@@ -215,7 +529,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
           body: Stack(
             children: [
               SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -247,20 +564,85 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                       spacing: 10,
                       runSpacing: 8,
                       children: [
-                        _buildCourtPill('Pitch A (5v5)'),
-                        _buildCourtPill('Pitch B (7v7)'),
+                        if (_pitches != null)
+                          for (final pitch in _pitches!)
+                            _buildCourtPill(pitch.name)
+                        else if (_legacy ||
+                            ref.read(pitchServiceProvider) == null) ...[
+                          _buildCourtPill('Pitch A (5v5)'),
+                          _buildCourtPill('Pitch B (7v7)'),
+                        ],
                       ],
                     ),
 
                     const SizedBox(height: 24),
 
+                    if (_pitch != null) ...[
+                      const Text(
+                        'Duration',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final mins in [60, 90, 120])
+                            ChoiceChip(
+                              label: Text('$mins min'),
+                              selected: _minutes == mins,
+                              selectedColor: AppColors.emeraldContainer,
+                              onSelected: _isBookingLoading
+                                  ? null
+                                  : (_) {
+                                      if (_minutes != mins) {
+                                        setState(() {
+                                          _minutes = mins;
+                                          _resetSlots();
+                                        });
+                                      }
+                                    },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Your slot is held for 7 minutes when you continue.',
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_legacy)
+                      const Text(
+                        'Standard booking · 60 min. Live holds are unavailable for this venue.',
+                      ),
+                    if (_unavailable)
+                      TextButton.icon(
+                        onPressed: _loadBookedSlots,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Availability unavailable. Retry'),
+                      )
+                    else if (_slots == null)
+                      const LinearProgressIndicator()
+                    else if (_pitches != null && _options.isEmpty)
+                      Text(
+                        _pitches!.isEmpty
+                            ? 'No active pitches at this ground.'
+                            : 'No slots for this duration. Try another day or duration.',
+                      ),
                     // Slot Legend
                     Wrap(
                       spacing: 14,
                       runSpacing: 8,
                       children: [
                         _buildLegendItem(AppColors.emerald, 'Selected'),
-                        _buildLegendItem(AppColors.borderLight, 'Available', isBorder: true),
+                        _buildLegendItem(
+                          AppColors.borderLight,
+                          'Available',
+                          isBorder: true,
+                        ),
                         _buildLegendItem(const Color(0xFFE2E8F0), 'Booked'),
                       ],
                     ),
@@ -268,15 +650,24 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     const SizedBox(height: 20),
 
                     // Slot Category: Afternoon
-                    _buildSlotSection('Afternoon Slots', _afternoonSlots),
+                    _buildSlotSection(
+                      'Afternoon Slots',
+                      _section(_afternoonSlots, 12, 18),
+                    ),
                     const SizedBox(height: 16),
 
                     // Slot Category: Evening / Night (Peak)
-                    _buildSlotSection('Evening & Night Slots (Floodlit)', _eveningSlots),
+                    _buildSlotSection(
+                      'Evening & Night Slots (Floodlit)',
+                      _section(_eveningSlots, 18, 24),
+                    ),
                     const SizedBox(height: 16),
 
                     // Slot Category: Morning
-                    _buildSlotSection('Morning Slots', _morningSlots),
+                    _buildSlotSection(
+                      'Morning Slots',
+                      _section(_morningSlots, 0, 12),
+                    ),
 
                     const SizedBox(height: 24),
 
@@ -300,12 +691,25 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          _buildCostRow('Hourly Pitch Rate', 'PKR ${baseRate.toInt()}'),
+                          _buildCostRow(
+                            'Pitch · $_minutes min',
+                            formatPkr((baseRate * 100).round()),
+                          ),
                           const SizedBox(height: 6),
-                          _buildCostRow('Lighting & Service Fee', 'PKR ${serviceFee.toInt()}'),
+                          _buildCostRow(
+                            'Lighting & Service Fee',
+                            'PKR ${serviceFee.toInt()}',
+                          ),
                           const SizedBox(height: 6),
-                          _buildCostRow('App Welcome Voucher', '- PKR ${platformDiscount.toInt()}', isDiscount: true),
-                          const Divider(height: 20, color: AppColors.borderLight),
+                          _buildCostRow(
+                            'App Welcome Voucher',
+                            '- PKR ${platformDiscount.toInt()}',
+                            isDiscount: true,
+                          ),
+                          const Divider(
+                            height: 20,
+                            color: AppColors.borderLight,
+                          ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
@@ -322,7 +726,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'PKR ${totalPayable.toInt()}',
+                                formatPkr((totalPayable * 100).round()),
                                 style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
@@ -358,15 +762,23 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                           selectedColor: AppColors.emeraldContainer,
                           labelStyle: TextStyle(
                             fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                            color: isSelected ? AppColors.emeraldDark : AppColors.navy,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: isSelected
+                                ? AppColors.emeraldDark
+                                : AppColors.navy,
                           ),
-                          onSelected: (_) => setState(() => _selectedPayment = opt),
+                          onSelected: _isBookingLoading || !opt.available
+                              ? null
+                              : (_) => setState(() => _selectedPayment = opt),
                         );
                       }).toList(),
                     ),
 
-                    const SizedBox(height: 120), // Bottom padding for sticky button
+                    const SizedBox(
+                      height: 120,
+                    ), // Bottom padding for sticky button
                   ],
                 ),
               ),
@@ -377,7 +789,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                 left: 0,
                 right: 0,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     boxShadow: [
@@ -399,10 +814,13 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                             children: [
                               const Text(
                                 'Total Amount',
-                                style: TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondaryLight,
+                                ),
                               ),
                               Text(
-                                'PKR ${totalPayable.toInt()}',
+                                formatPkr((totalPayable * 100).round()),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -416,14 +834,26 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                         ),
                         const SizedBox(width: 12),
                         ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 140, maxWidth: 190, minHeight: 48, maxHeight: 50),
+                          constraints: const BoxConstraints(
+                            minWidth: 140,
+                            maxWidth: 190,
+                            minHeight: 48,
+                            maxHeight: 50,
+                          ),
                           child: ElevatedButton(
-                            onPressed: _isBookingLoading ? null : () => _handleConfirmBooking(ground),
+                            onPressed:
+                                _isBookingLoading ||
+                                    _selectedTimeSlot == null ||
+                                    _slots == null
+                                ? null
+                                : () => _handleConfirmBooking(ground),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.emerald,
                               foregroundColor: Colors.white,
                               elevation: 3,
-                              shadowColor: AppColors.emerald.withValues(alpha: 0.4),
+                              shadowColor: AppColors.emerald.withValues(
+                                alpha: 0.4,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -432,15 +862,20 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                                 ? const SizedBox(
                                     width: 22,
                                     height: 22,
-                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2.5,
+                                    ),
                                   )
-                                : const Row(
+                                : Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Flexible(
                                         child: Text(
-                                          'Proceed to Pay',
+                                          _pitch == null
+                                              ? 'Proceed to Pay'
+                                              : 'Hold slot',
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             fontSize: 15,
@@ -449,7 +884,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                                         ),
                                       ),
                                       SizedBox(width: 6),
-                                      Icon(Icons.arrow_forward_rounded, size: 18),
+                                      Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 18,
+                                      ),
                                     ],
                                   ),
                           ),
@@ -467,7 +905,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
   }
 
   Widget _buildHorizontalDatePicker() {
-    final now = DateTime.now();
+    final now = _today;
     final days = List.generate(7, (index) => now.add(Duration(days: index)));
 
     return SizedBox(
@@ -477,7 +915,8 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
         itemCount: days.length,
         itemBuilder: (context, index) {
           final day = days[index];
-          final isSelected = day.day == _selectedDate.day &&
+          final isSelected =
+              day.day == _selectedDate.day &&
               day.month == _selectedDate.month &&
               day.year == _selectedDate.year;
 
@@ -486,8 +925,11 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
 
           return GestureDetector(
             onTap: () {
-              setState(() => _selectedDate = day);
-              _loadBookedSlots();
+              if (_isBookingLoading || isSelected) return;
+              setState(() {
+                _selectedDate = day;
+                _resetSlots();
+              });
             },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
@@ -497,7 +939,9 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                 color: isSelected ? const Color(0xFF064E3B) : Colors.white,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: isSelected ? const Color(0xFF064E3B) : AppColors.borderLight,
+                  color: isSelected
+                      ? const Color(0xFF064E3B)
+                      : AppColors.borderLight,
                   width: isSelected ? 2 : 1,
                 ),
                 boxShadow: isSelected
@@ -518,7 +962,9 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: isSelected ? Colors.white70 : AppColors.textSecondaryLight,
+                      color: isSelected
+                          ? Colors.white70
+                          : AppColors.textSecondaryLight,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -543,8 +989,11 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
     final isSelected = _selectedCourt == courtName;
     return GestureDetector(
       onTap: () {
-        setState(() => _selectedCourt = courtName);
-        _loadBookedSlots();
+        if (_isBookingLoading || isSelected) return;
+        setState(() {
+          _selectedCourt = courtName;
+          _resetSlots();
+        });
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -584,13 +1033,17 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
         const SizedBox(width: 6),
         Text(
           text,
-          style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
+          style: const TextStyle(
+            fontSize: 11,
+            color: AppColors.textSecondaryLight,
+          ),
         ),
       ],
     );
   }
 
   Widget _buildSlotSection(String title, List<String> slots) {
+    if (slots.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -608,46 +1061,71 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
           runSpacing: 10,
           children: slots.map((slot) {
             final isSelected = _selectedTimeSlot == slot;
-            final isBooked = _bookedSlots.contains(slot);
+            final mine = _slots?.yours(slot) ?? false;
+            final closed = _options[slot]?.state == 'closed';
+            final reserved = _slots?.blocked(slot) ?? false;
+            final isBooked = reserved || _past(slot) || _slots == null;
 
             return GestureDetector(
-              onTap: isBooked ? null : () => setState(() => _selectedTimeSlot = slot),
+              onTap: isBooked || _isBookingLoading
+                  ? null
+                  : () {
+                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                      setState(() => _selectedTimeSlot = slot);
+                    },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: isSelected
                       ? AppColors.emerald
                       : isBooked
-                          ? const Color(0xFFF1F5F9)
-                          : Colors.white,
+                      ? const Color(0xFFF1F5F9)
+                      : Colors.white,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: isSelected
                         ? AppColors.emerald
                         : isBooked
-                            ? const Color(0xFFE2E8F0)
-                            : AppColors.borderLight,
+                        ? const Color(0xFFE2E8F0)
+                        : AppColors.borderLight,
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (isSelected) ...[
-                      const Icon(Icons.check_circle, size: 14, color: Colors.white),
+                      const Icon(
+                        Icons.check_circle,
+                        size: 14,
+                        color: Colors.white,
+                      ),
                       const SizedBox(width: 4),
                     ],
                     Text(
-                      slot,
+                      mine
+                          ? '$slot · Yours'
+                          : closed
+                          ? '$slot · Unavailable'
+                          : reserved
+                          ? '$slot · Booked'
+                          : slot,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                         color: isSelected
                             ? Colors.white
                             : isBooked
-                                ? AppColors.textMutedLight
-                                : AppColors.navy,
-                        decoration: isBooked ? TextDecoration.lineThrough : null,
+                            ? AppColors.textMutedLight
+                            : AppColors.navy,
+                        decoration: isBooked && !reserved
+                            ? TextDecoration.lineThrough
+                            : null,
                       ),
                     ),
                   ],
@@ -683,7 +1161,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     DateTime.now().isAfter(session.holdExpiresAt!)) {
                   setDialogState(() {
                     uiState = PaymentUiState.expiredHold;
-                    errorMessage = 'Your 10-minute reservation hold has expired.';
+                    errorMessage = 'Your reservation hold has expired.';
                   });
                   return;
                 }
@@ -700,11 +1178,18 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     .awaitServerConfirmation(bookingId: bookingId);
 
                 setDialogState(() {
+                  if (serverState == PaymentUiState.timedOut) {
+                    uiState = PaymentUiState.expiredHold;
+                    errorMessage = 'Still awaiting confirmation. Check My Games before paying again.';
+                    return;
+                  }
                   uiState = serverState;
                   if (serverState == PaymentUiState.expiredHold) {
-                    errorMessage = 'Reservation hold expired before payment completed.';
+                    errorMessage =
+                        'Reservation hold expired before payment completed.';
                   } else if (serverState == PaymentUiState.failed) {
-                    errorMessage = 'Payment was not confirmed in time. You can retry.';
+                    errorMessage =
+                        'Payment was not confirmed in time. You can retry.';
                   }
                 });
               } catch (e) {
@@ -724,7 +1209,9 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                   Text('Amount: PKR ${session.amount.toInt()}'),
                   const SizedBox(height: 12),
                   if (uiState == PaymentUiState.idle)
-                    const Text('Tap Proceed to open hosted checkout. Your slot is held for 10 minutes.'),
+                    const Text(
+                      'Tap Proceed to open hosted checkout. Wait for payment confirmation before leaving.',
+                    ),
                   if (uiState == PaymentUiState.processing)
                     const Row(
                       children: [
@@ -735,19 +1222,28 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                         ),
                         SizedBox(width: 10),
                         Expanded(
-                          child: Text('Waiting for payment confirmation from server...'),
+                          child: Text(
+                            'Waiting for payment confirmation from server...',
+                          ),
                         ),
                       ],
                     ),
                   if (uiState == PaymentUiState.success)
                     const Text(
                       'Payment verified by server! Your booking is now confirmed.',
-                      style: TextStyle(color: AppColors.emeraldDark, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        color: AppColors.emeraldDark,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  if (uiState == PaymentUiState.failed || uiState == PaymentUiState.expiredHold)
+                  if (uiState == PaymentUiState.failed ||
+                      uiState == PaymentUiState.expiredHold)
                     Text(
                       errorMessage ?? 'Payment could not be completed.',
-                      style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                 ],
               ),
@@ -759,7 +1255,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                   ),
                   ElevatedButton(
                     onPressed: openCheckoutAndPoll,
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.emerald, foregroundColor: Colors.white),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.emerald,
+                      foregroundColor: Colors.white,
+                    ),
                     child: const Text('Proceed to Checkout'),
                   ),
                 ],
@@ -786,7 +1285,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                 if (uiState == PaymentUiState.success)
                   ElevatedButton(
                     onPressed: () => Navigator.pop(ctx, true),
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.emerald, foregroundColor: Colors.white),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.emerald,
+                      foregroundColor: Colors.white,
+                    ),
                     child: const Text('View Match Pass'),
                   ),
               ],
@@ -809,7 +1311,9 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 13,
-              color: isDiscount ? AppColors.emeraldDark : AppColors.textSecondaryLight,
+              color: isDiscount
+                  ? AppColors.emeraldDark
+                  : AppColors.textSecondaryLight,
             ),
           ),
         ),

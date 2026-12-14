@@ -28,6 +28,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      if (signup) {
+        await tester.enterText(find.byType(TextField).at(0), 'Ali Raza');
+        await tester.enterText(find.byType(TextField).at(1), 'ali@example.org');
+        await tester.enterText(find.byType(TextField).at(2), '03001234567');
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+      }
       final fields = find.descendant(
         of: find.byType(NewPasswordFields),
         matching: find.byType(TextField),
@@ -64,6 +71,11 @@ void main() {
       await tester.enterText(fields.last, 'Abcdefg1!');
       await tester.pump();
       expect(find.text('Passwords match'), findsOneWidget);
+      if (signup) {
+        expect(enabled(), isFalse);
+        await tester.tap(find.byType(Checkbox));
+        await tester.pump();
+      }
       expect(enabled(), isTrue);
       await tester.enterText(fields.first, '');
       await tester.pump();

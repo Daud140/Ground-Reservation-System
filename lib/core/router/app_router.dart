@@ -101,7 +101,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.verifyOtp,
         builder: (context, state) {
-          final email = state.uri.queryParameters['email'] ?? '';
+          final email = state.extra is String ? state.extra as String : state.uri.queryParameters['email'] ?? '';
+          if (email.isEmpty) return const LoginScreen();
           return OtpVerificationScreen(email: email, recovery: state.uri.queryParameters['flow'] == 'recovery');
         },
       ),
