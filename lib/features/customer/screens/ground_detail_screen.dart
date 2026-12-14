@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../data/repositories/repository_providers.dart';
+import '../../../core/utils/map_launcher.dart';
 import '../models/ground_model.dart';
 import '../models/review_model.dart';
 import '../../shared/widgets/mini_map_preview.dart';
@@ -45,8 +47,9 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
 
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            backgroundColor: Colors.white,
-            body: Center(child: CircularProgressIndicator(color: AppColors.emerald)),
+            body: Center(
+              child: CircularProgressIndicator(color: AppColors.emerald),
+            ),
           );
         }
 
@@ -57,8 +60,16 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
           );
         }
 
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final bgColor = Theme.of(context).scaffoldBackgroundColor;
+        final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;
+        final textColor = isDark ? Colors.white : AppColors.navy;
+        final borderColor = isDark
+            ? const Color(0xFF334155)
+            : AppColors.borderLight;
+
         return Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: bgColor,
           body: Stack(
             children: [
               // Scrollable Details Body
@@ -87,7 +98,10 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                           height: 100,
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
-                              colors: [Colors.black.withValues(alpha: 0.6), Colors.transparent],
+                              colors: [
+                                Colors.black.withValues(alpha: 0.6),
+                                Colors.transparent,
+                              ],
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                             ),
@@ -96,7 +110,10 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                         // Nav Buttons
                         SafeArea(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
@@ -109,23 +126,32 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                                     _buildCircleButton(
                                       icon: Icons.share_outlined,
                                       onTap: () {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('Ground link copied to clipboard!')),
-                                        );
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Ground link copied to clipboard!',
+                                                ),
+                                              ),
+                                            );
                                       },
                                     ),
                                     const SizedBox(width: 10),
                                     _buildCircleButton(
-                                      icon: _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                                      iconColor: _isFavorite ? Colors.red : Colors.white,
+                                      icon: _isFavorite
+                                          ? Icons.favorite_rounded
+                                          : Icons.favorite_border_rounded,
+                                      iconColor: _isFavorite
+                                          ? Colors.red
+                                          : Colors.white,
                                       onTap: () async {
                                         try {
                                           final next = await groundRepo.toggleFavorite(ground.id);
                                           if (mounted) setState(() => _isFavorite = next);
-                                        } catch (e) {
+                                        } catch (_) {
                                           if (!context.mounted) return;
                                           ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                                            const SnackBar(content: Text('Could not save this favorite. Try again with a personal account.')),
                                           );
                                         }
                                       },
@@ -141,7 +167,10 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                           bottom: 16,
                           left: 16,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.7),
                               borderRadius: BorderRadius.circular(20),
@@ -149,7 +178,11 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.sports_soccer, color: AppColors.lime, size: 14),
+                                const Icon(
+                                  Icons.sports_soccer,
+                                  color: AppColors.lime,
+                                  size: 14,
+                                ),
                                 const SizedBox(width: 6),
                                 Text(
                                   '${ground.sportType.displayName} Turf • 5v5',
@@ -180,24 +213,34 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                               Expanded(
                                 child: Text(
                                   ground.name,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.navy,
+                                    color: textColor,
                                     letterSpacing: -0.3,
                                   ),
                                 ),
                               ),
-                              const Icon(Icons.verified, color: AppColors.emerald, size: 22),
+                              const Icon(
+                                Icons.verified,
+                                color: AppColors.emerald,
+                                size: 22,
+                              ),
                             ],
                           ),
                           const SizedBox(height: 6),
 
                           // Rating and Reviews Count
-                          Row(
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFFEF3C7),
                                   borderRadius: BorderRadius.circular(8),
@@ -205,7 +248,11 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      color: Colors.amber,
+                                      size: 16,
+                                    ),
                                     const SizedBox(width: 4),
                                     Text(
                                       '${ground.rating}',
@@ -218,7 +265,6 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
                               Text(
                                 '(${ground.reviewsCount} reviews)',
                                 style: const TextStyle(
@@ -226,9 +272,12 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                                   fontSize: 13,
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              const Text('•', style: TextStyle(color: AppColors.textMutedLight)),
-                              const SizedBox(width: 12),
+                              const Text(
+                                '•',
+                                style: TextStyle(
+                                  color: AppColors.textMutedLight,
+                                ),
+                              ),
                               Text(
                                 'Open ${ground.openTime} - ${ground.closeTime}',
                                 style: const TextStyle(
@@ -245,7 +294,11 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                           // Address
                           Row(
                             children: [
-                              const Icon(Icons.location_on_outlined, color: AppColors.emerald, size: 16),
+                              const Icon(
+                                Icons.location_on_outlined,
+                                color: AppColors.emerald,
+                                size: 16,
+                              ),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
@@ -306,7 +359,9 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                           Text(
                             ground.description,
                             maxLines: _isDescriptionExpanded ? null : 3,
-                            overflow: _isDescriptionExpanded ? null : TextOverflow.ellipsis,
+                            overflow: _isDescriptionExpanded
+                                ? null
+                                : TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: AppColors.textSecondaryLight,
                               fontSize: 14,
@@ -314,11 +369,16 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                             ),
                           ),
                           GestureDetector(
-                            onTap: () => setState(() => _isDescriptionExpanded = !_isDescriptionExpanded),
+                            onTap: () => setState(
+                              () => _isDescriptionExpanded =
+                                  !_isDescriptionExpanded,
+                            ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 4),
                               child: Text(
-                                _isDescriptionExpanded ? 'Read less' : 'Read more',
+                                _isDescriptionExpanded
+                                    ? 'Read less'
+                                    : 'Read more',
                                 style: const TextStyle(
                                   color: AppColors.emeraldDark,
                                   fontWeight: FontWeight.w700,
@@ -341,14 +401,17 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Text(
-                                        'Ratings & Reviews',
-                                        style: TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.navy,
+                                      const Expanded(
+                                        child: Text(
+                                          'Ratings & Reviews',
+                                          style: TextStyle(
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppColors.navy,
+                                          ),
                                         ),
                                       ),
                                       Text(
@@ -364,7 +427,9 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                                   _buildRatingsSummary(ground.rating),
                                   const SizedBox(height: 16),
                                   if (reviews.isNotEmpty) ...[
-                                    ...reviews.take(2).map((r) => _buildReviewCard(r)),
+                                    ...reviews
+                                        .take(2)
+                                        .map((r) => _buildReviewCard(r)),
                                   ] else ...[
                                     _buildSampleReview(
                                       name: 'Hamza Tariq',
@@ -402,13 +467,18 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                             venueName: ground.name,
                             address: ground.address,
                             onDirectionsTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Opening directions to ${ground.address}')),
+                              MapLauncher.openCoordinates(
+                                context: context,
+                                latitude: ground.latitude,
+                                longitude: ground.longitude,
+                                title: ground.name,
                               );
                             },
                           ),
 
-                          const SizedBox(height: 100), // Bottom padding for sticky booking bar
+                          const SizedBox(
+                            height: 100,
+                          ), // Bottom padding for sticky booking bar
                         ],
                       ),
                     ),
@@ -422,12 +492,18 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                 left: 0,
                 right: 0,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: cardColor,
+                    border: Border(top: BorderSide(color: borderColor)),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.3 : 0.08,
+                        ),
                         blurRadius: 20,
                         offset: const Offset(0, -4),
                       ),
@@ -453,11 +529,12 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                                 text: TextSpan(
                                   children: [
                                     TextSpan(
-                                      text: 'PKR ${ground.pricePerHour.toInt()}',
-                                      style: const TextStyle(
+                                      text:
+                                          'PKR ${ground.pricePerHour.toInt()}',
+                                      style: TextStyle(
                                         fontSize: 20,
                                         fontWeight: FontWeight.w900,
-                                        color: AppColors.navy,
+                                        color: textColor,
                                       ),
                                     ),
                                     const TextSpan(
@@ -475,31 +552,32 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
                         ),
                         const SizedBox(width: 12),
                         ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 140, maxWidth: 180, minHeight: 48, maxHeight: 50),
+                          constraints: const BoxConstraints(
+                            minWidth: 140,
+                            maxWidth: 180,
+                            minHeight: 48,
+                            maxHeight: 50,
+                          ),
                           child: ElevatedButton(
-                            onPressed: () => context.push('/customer/book/${ground.id}'),
+                            onPressed: () =>
+                                context.push('/customer/book/${ground.id}'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.emerald,
                               foregroundColor: Colors.white,
                               elevation: 3,
-                              shadowColor: AppColors.emerald.withValues(alpha: 0.4),
+                              shadowColor: AppColors.emerald.withValues(
+                                alpha: 0.4,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  'Book Slot',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                SizedBox(width: 6),
-                                Icon(Icons.arrow_forward_rounded, size: 18),
-                              ],
+                            child: const Text(
+                              'Book Slot',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
@@ -535,22 +613,29 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
   }
 
   Widget _buildSpecTag(String label, String value) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark
+        ? const Color(0xFF1E293B)
+        : AppColors.surfaceSecondaryLight;
+    final border = isDark ? const Color(0xFF334155) : AppColors.borderLight;
+    final text = isDark ? Colors.white : AppColors.navy;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSecondaryLight,
+        color: bg,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.borderLight),
+        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             '$label: ',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: AppColors.navy,
+              color: text,
             ),
           ),
           Text(
@@ -566,6 +651,12 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
   }
 
   Widget _buildAmenitiesGrid(List<String> facilities) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark
+        ? const Color(0xFF1E293B)
+        : AppColors.surfaceSecondaryLight;
+    final text = isDark ? Colors.white : AppColors.navy;
+
     final defaultAmenities = [
       {'icon': Icons.bolt, 'name': 'LED Floodlights'},
       {'icon': Icons.meeting_room_outlined, 'name': 'Changing Rooms'},
@@ -583,21 +674,25 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
           width: 100,
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: AppColors.surfaceSecondaryLight,
+            color: bg,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(item['icon'] as IconData, color: AppColors.emerald, size: 22),
+              Icon(
+                item['icon'] as IconData,
+                color: AppColors.emerald,
+                size: 22,
+              ),
               const SizedBox(height: 6),
               Text(
                 item['name'] as String,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.navy,
+                  color: text,
                 ),
               ),
             ],
@@ -608,10 +703,16 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
   }
 
   Widget _buildRatingsSummary(double rating) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark
+        ? const Color(0xFF1E293B)
+        : AppColors.surfaceSecondaryLight;
+    final text = isDark ? Colors.white : AppColors.navy;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSecondaryLight,
+        color: bg,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -620,22 +721,29 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
             children: [
               Text(
                 '$rating',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.w900,
-                  color: AppColors.navy,
+                  color: text,
                 ),
               ),
               Row(
                 children: List.generate(
                   5,
-                  (index) => const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
+                  (index) => const Icon(
+                    Icons.star_rounded,
+                    color: Colors.amber,
+                    size: 16,
+                  ),
                 ),
               ),
               const SizedBox(height: 2),
               const Text(
                 'Pitch Score',
-                style: TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textSecondaryLight,
+                ),
               ),
             ],
           ),
@@ -661,14 +769,20 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
-          Text('$stars ★', style: const TextStyle(fontSize: 10, color: AppColors.textSecondaryLight)),
+          Text(
+            '$stars ★',
+            style: const TextStyle(
+              fontSize: 10,
+              color: AppColors.textSecondaryLight,
+            ),
+          ),
           const SizedBox(width: 6),
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: factor,
-                backgroundColor: Colors.white,
+                backgroundColor: Colors.white24,
                 valueColor: const AlwaysStoppedAnimation(AppColors.emerald),
                 minHeight: 5,
               ),
@@ -680,13 +794,18 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
   }
 
   Widget _buildReviewCard(ReviewModel review) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final border = isDark ? const Color(0xFF334155) : AppColors.borderLight;
+    final nameColor = isDark ? Colors.white : AppColors.navy;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cardBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borderLight),
+        border: Border.all(color: border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -696,12 +815,23 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
             children: [
               Text(
                 review.customerName,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.navy),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: nameColor,
+                ),
               ),
               Row(
                 children: [
                   const Icon(Icons.star_rounded, color: Colors.amber, size: 14),
-                  Text(' ${review.rating}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  Text(
+                    ' ${review.rating}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: nameColor,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -709,7 +839,10 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
           const SizedBox(height: 4),
           Text(
             review.comment,
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondaryLight,
+            ),
           ),
         ],
       ),
@@ -722,13 +855,18 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
     required double rating,
     required String date,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final border = isDark ? const Color(0xFF334155) : AppColors.borderLight;
+    final nameColor = isDark ? Colors.white : AppColors.navy;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: cardBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borderLight),
+        border: Border.all(color: border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -738,12 +876,23 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
             children: [
               Text(
                 name,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.navy),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: nameColor,
+                ),
               ),
               Row(
                 children: [
                   const Icon(Icons.star_rounded, color: Colors.amber, size: 14),
-                  Text(' $rating', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  Text(
+                    ' $rating',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: nameColor,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -751,12 +900,18 @@ class _GroundDetailScreenState extends ConsumerState<GroundDetailScreen> {
           const SizedBox(height: 4),
           Text(
             comment,
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondaryLight,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
             date,
-            style: const TextStyle(fontSize: 10, color: AppColors.textMutedLight),
+            style: const TextStyle(
+              fontSize: 10,
+              color: AppColors.textMutedLight,
+            ),
           ),
         ],
       ),

@@ -111,7 +111,7 @@ class SupabaseGroundRepository implements GroundRepository {
   }
 
   @override
-  Future<void> addGround(GroundModel ground) async {
+  Future<GroundModel> addGround(GroundModel ground) async {
     try {
       final inserted = await _client
           .from('grounds')
@@ -144,6 +144,7 @@ class SupabaseGroundRepository implements GroundRepository {
           'display_order': i,
         });
       }
+      return ground.copyWith(id: newGroundId);
     } on PostgrestException catch (e) {
       AppErrorHandler.logDatabaseError(e);
       throw Exception('Failed to add ground: ${e.message}');

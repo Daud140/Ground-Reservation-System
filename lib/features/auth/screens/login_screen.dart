@@ -262,7 +262,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         top: false,
@@ -410,12 +410,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Password',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.navy,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -447,7 +447,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ? Icons.visibility_outlined
                                     : Icons.visibility_off_outlined,
                                 size: 20,
-                                color: AppColors.textMutedLight,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                               onPressed: () {
                                 setState(
@@ -456,21 +458,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               },
                             ),
                             filled: true,
-                            fillColor: AppColors.surfaceSecondaryLight,
+                            fillColor: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 14,
                             ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                color: AppTheme.borderLight,
+                              borderSide: BorderSide(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant,
                               ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                color: AppTheme.borderLight,
+                              borderSide: BorderSide(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant,
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
@@ -514,8 +522,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(5),
                                     ),
-                                    side: const BorderSide(
-                                      color: AppTheme.borderLight,
+                                    side: BorderSide(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outlineVariant,
                                       width: 1.5,
                                     ),
                                     onChanged: (val) {
@@ -526,13 +536,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                const Flexible(
+                                Flexible(
                                   child: Text(
                                     'Remember me',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: AppTheme.navy,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
                                     ),
                                   ),
                                 ),
@@ -576,15 +588,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: 20),
 
                     // Divider with "Or continue with"
-                    const Divider(color: AppTheme.borderLight),
+                    Divider(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                     const SizedBox(height: 18),
 
                     OutlinedButton(
                       onPressed: authState.isLoading ? null : _google,
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(double.infinity, 52),
-                        side: const BorderSide(
-                          color: AppTheme.borderLight,
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
                           width: 1.2,
                         ),
                         shape: RoundedRectangleBorder(
@@ -592,9 +606,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             AppTheme.buttonRadius,
                           ),
                         ),
-                        backgroundColor: Colors.white,
+                        backgroundColor: Theme.of(context).colorScheme.surface,
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -605,7 +619,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               'Continue with Google',
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: AppTheme.navy,
+                                color: Theme.of(context).colorScheme.onSurface,
                                 fontWeight: FontWeight.w700,
                                 fontSize: 14,
                               ),
@@ -620,28 +634,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppTheme.backgroundLight,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(
                           AppTheme.cardRadius,
                         ),
-                        border: Border.all(color: AppTheme.borderLight),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
+                          Text(
                             'Explore GroundZero',
                             style: TextStyle(
-                              color: AppTheme.navy,
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                           const SizedBox(height: 4),
-                          const Text(
+                          Text(
                             'Sample data only. No real reservations or payments.',
                             style: TextStyle(
-                              color: AppColors.textSecondaryLight,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                           for (final role in UserRole.values) ...[
@@ -650,7 +670,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size(0, 50),
                                 foregroundColor: AppTheme.emeraldDark,
-                                backgroundColor: Colors.white,
+                                backgroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .surface,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -691,10 +713,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Center(
                       child: TextButton(
                         onPressed: () => context.go(AppRoutes.roleSelection),
-                        child: const Text(
+                        child: Text(
                           'Change Onboarding Role Selection',
                           style: TextStyle(
-                            color: AppColors.textSecondaryLight,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
@@ -1155,10 +1179,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           decoration: BoxDecoration(
             color: isSelected
                 ? AppTheme.emeraldContainer
-                : AppColors.surfaceSecondaryLight,
+                : Theme.of(context).colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: isSelected ? AppTheme.emerald : AppTheme.borderLight,
+              color: isSelected
+                  ? AppTheme.emerald
+                  : Theme.of(context).colorScheme.outlineVariant,
               width: isSelected ? 1.5 : 1,
             ),
           ),
@@ -1170,7 +1196,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 size: 16,
                 color: isSelected
                     ? AppTheme.emeraldDark
-                    : AppColors.textSecondaryLight,
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -1180,7 +1206,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: isSelected ? AppTheme.emeraldDark : AppTheme.navy,
+                    color: isSelected
+                        ? AppTheme.emeraldDark
+                        : Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -1203,10 +1231,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: AppTheme.navy,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
         const SizedBox(height: 6),
@@ -1227,18 +1255,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             hintText: hintText,
             prefixIcon: Icon(icon, size: 20),
             filled: true,
-            fillColor: AppColors.surfaceSecondaryLight,
+            fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 14,
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppTheme.borderLight),
+              borderSide: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppTheme.borderLight),
+              borderSide: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),

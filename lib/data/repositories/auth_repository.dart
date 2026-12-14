@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:hive/hive.dart';
+
 import '../../core/storage/hive_boxes.dart';
 import '../../core/storage/local_storage_service.dart';
 import '../../features/auth/models/user_model.dart';
@@ -57,8 +59,13 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<UserModel> signIn({required String email, required String password}) async {
-    await Future.delayed(const Duration(milliseconds: 300)); // Simulate async latency
+  Future<UserModel> signIn({
+    required String email,
+    required String password,
+  }) async {
+    await Future.delayed(
+      const Duration(milliseconds: 300),
+    ); // Simulate async latency
     final cleanEmail = email.trim().toLowerCase();
 
     // 1. Check in-memory FakeDatabase first (covers customer@groundzero.sport & owner@groundzero.sport)
@@ -84,7 +91,9 @@ class MockAuthRepository implements AuthRepository {
           if (user.email.toLowerCase() == cleanEmail) {
             final savedPassword = map['password'] as String?;
             if (savedPassword != null && savedPassword != password) {
-              throw Exception('Incorrect password. Please verify and try again.');
+              throw Exception(
+                'Incorrect password. Please verify and try again.',
+              );
             }
             await _storage.saveCurrentUser(user);
             return user;
@@ -93,7 +102,9 @@ class MockAuthRepository implements AuthRepository {
       }
     }
 
-    throw Exception('No account found with this email ($email). Please register first.');
+    throw Exception(
+      'No account found with this email ($email). Please register first.',
+    );
   }
 
   @override
@@ -105,7 +116,9 @@ class MockAuthRepository implements AuthRepository {
     required UserRole role,
   }) async {
     // Never persist a real signup password or imply verification in demo mode.
-    throw Exception('Account creation requires the online service. Try a demo account instead.');
+    throw Exception(
+      'Account creation requires the online service. Try a demo account instead.',
+    );
   }
 
   @override
@@ -133,7 +146,8 @@ class MockAuthRepository implements AuthRepository {
         ? 'customer@groundzero.sport'
         : 'owner@groundzero.sport';
 
-    final user = FakeDatabase.instance.findByEmail(targetEmail) ??
+    final user =
+        FakeDatabase.instance.findByEmail(targetEmail) ??
         (role == UserRole.customer ? DemoData.users[0] : DemoData.users[1]);
 
     await _storage.saveCurrentUser(user);

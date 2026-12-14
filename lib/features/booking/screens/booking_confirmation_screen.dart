@@ -1,3 +1,5 @@
+import '../../../core/utils/map_launcher.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,31 +25,31 @@ class BookingConfirmationScreen extends ConsumerWidget {
     final bookingRepo = ref.watch(bookingRepositoryProvider);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: AppColors.navy,
+            color: Theme.of(context).colorScheme.onSurface,
             size: 20,
           ),
           onPressed: () => context.go(AppRoutes.customerRoot),
         ),
-        title: const Text(
+        title: Text(
           'Booking Confirmation',
           style: TextStyle(
-            color: AppColors.navy,
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(
+            icon: Icon(
               Icons.share_outlined,
-              color: AppColors.navy,
+              color: Theme.of(context).colorScheme.onSurface,
               size: 22,
             ),
             onPressed: () {
@@ -141,22 +143,22 @@ class BookingConfirmationScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
 
                 // Confirmation Headline
-                const Text(
+                Text(
                   'Booking Confirmed!',
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.5,
-                    color: AppColors.navy,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Your pitch is ready. Show this QR code upon arrival at the ground.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,
-                    color: AppColors.textSecondaryLight,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.4,
                   ),
                 ),
@@ -166,9 +168,13 @@ class BookingConfirmationScreen extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceSecondaryLight,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.borderLight),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,9 +188,9 @@ class BookingConfirmationScreen extends ConsumerWidget {
                               color: AppColors.emerald,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.sports_soccer,
-                              color: Colors.white,
+                              color: Theme.of(context).colorScheme.surface,
                               size: 26,
                             ),
                           ),
@@ -195,18 +201,22 @@ class BookingConfirmationScreen extends ConsumerWidget {
                               children: [
                                 Text(
                                   venueName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.navy,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   venueLocation,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: AppColors.textSecondaryLight,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                                 ),
                               ],
@@ -214,7 +224,10 @@ class BookingConfirmationScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      const Divider(height: 24, color: AppColors.borderLight),
+                      Divider(
+                        height: 24,
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -222,21 +235,25 @@ class BookingConfirmationScreen extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'Date & Time',
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: AppColors.textSecondaryLight,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   '$dateStr • $timeSlot',
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.navy,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface,
                                   ),
                                 ),
                               ],
@@ -328,6 +345,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: _buildActionButton(
+                        context,
                         Icons.calendar_month_outlined,
                         'Calendar',
                         () {
@@ -344,6 +362,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: _buildActionButton(
+                        context,
                         Icons.share_outlined,
                         'Share Pass',
                         () {
@@ -358,14 +377,38 @@ class BookingConfirmationScreen extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: _buildActionButton(
+                        context,
                         Icons.directions_outlined,
                         'Directions',
-                        () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Opening navigation directions...'),
-                            ),
-                          );
+                        () async {
+                          try {
+                            final venue = await ref
+                                .read(groundRepositoryProvider)
+                                .getGroundById(booking.groundId);
+                            if (!context.mounted) return;
+                            if (venue == null ||
+                                (venue.point == null &&
+                                    !RegExp(r'^ground_[1-8]$')
+                                        .hasMatch(venue.id))) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(booking.groundLocation)),
+                              );
+                              return;
+                            }
+                            await MapLauncher.openCoordinates(
+                              context: context,
+                              latitude: venue.latitude,
+                              longitude: venue.longitude,
+                              title: venue.name,
+                            );
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Could not open directions.'),
+                              ),
+                            );
+                          }
                         },
                       ),
                     ),
@@ -382,7 +425,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
                     onPressed: () => context.go(AppRoutes.customerRoot),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.emerald,
-                      foregroundColor: Colors.white,
+                      foregroundColor: Theme.of(context).colorScheme.surface,
                       elevation: 3,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -406,16 +449,23 @@ class BookingConfirmationScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildActionButton(IconData icon, String label, VoidCallback onTap) {
+  Widget _buildActionButton(
+    BuildContext context,
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.surfaceSecondaryLight,
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.borderLight),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         child: Column(
           children: [
@@ -423,10 +473,10 @@ class BookingConfirmationScreen extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: AppColors.navy,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
           ],

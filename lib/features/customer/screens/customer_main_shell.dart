@@ -89,7 +89,7 @@ class _CustomerMainShellState extends ConsumerState<CustomerMainShell> {
       const CustomerBookingsScreen(),
       const AiAssistantScreen(),
       CustomerProfileScreen(
-        onBookings: () => _onTabSelected(2),
+        onNavigateTab: _onTabSelected,
         onReplayTour: _startTour,
       ),
     ];

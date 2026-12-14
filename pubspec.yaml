@@ -57,6 +57,7 @@ dependencies:
   url_launcher: ^6.3.1
   google_sign_in: 7.2.0
 
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -81,7 +82,6 @@ flutter:
 
   assets:
     - assets/images/
-    - assets/icons/
 
 
   # An image asset can refer to one or more resolution-specific "variants", see

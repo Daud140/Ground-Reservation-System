@@ -1,0 +1,9 @@
+Verify your email
+
+Enter this code in GroundZero to finish setting up your account.
+
+{{ .Token }}
+
+The code expires in 10 minutes and works once. Never share it. If you did not request it, ignore this email.
+
+GroundZero

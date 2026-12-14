@@ -1,3 +1,9 @@
+import '../../notifications/models/notification_model.dart';
+import '../../notifications/providers/notification_provider.dart';
+import '../../payment/models/payment_method_model.dart';
+import '../../payment/providers/payment_provider.dart';
+import '../../payment/widgets/payment_methods_sheet.dart';
+
 import 'dart:async';
 
 import '../models/slot_availability.dart';
@@ -33,7 +39,23 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
   String _selectedCourt = 'Pitch A (5v5)';
   String? _selectedTimeSlot;
   bool _isBookingLoading = false;
-  PaymentProviderOption _selectedPayment = PaymentProviderOption.jazzcash;
+  PaymentProviderOption get _selectedPayment =>
+      switch (ref.read(selectedPaymentMethodProvider).type) {
+        PaymentType.jazzcash => PaymentProviderOption.jazzcash,
+        PaymentType.easypaisa => PaymentProviderOption.easypaisa,
+        PaymentType.cash => PaymentProviderOption.payAtVenue,
+        PaymentType.card => PaymentProviderOption.card,
+      };
+  void _notifyBooking(String id, {bool received = false}) {
+    ref
+        .read(notificationsProvider.notifier)
+        .addNotification(
+          title: received ? 'Booking received' : 'Booking confirmed',
+          body: '$_bookingDay · $_selectedTimeSlot',
+          type: NotificationType.bookingConfirmed,
+          bookingId: id,
+        );
+  }
 
   final List<String> _morningSlots = [
     '07:00 AM - 08:00 AM',
@@ -304,6 +326,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
       uncertain = result == CheckoutResult.uncertain;
       if (!mounted || groundId != widget.groundId) return;
       if (booked) {
+        _notifyBooking(hold.id);
         context.pushReplacement('/customer/ticket/${hold.id}');
       } else {
         message = switch (result) {
@@ -343,6 +366,12 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
   }
 
   Future<void> _handleConfirmBooking(GroundModel ground) async {
+    if (!_selectedPayment.available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a wallet or pay at the venue.')),
+      );
+      return;
+    }
     if (_isBookingLoading ||
         _slots == null ||
         _selectedTimeSlot == null ||
@@ -430,6 +459,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
       if (!mounted) return;
 
       if (_selectedPayment == PaymentProviderOption.payAtVenue) {
+        _notifyBooking(createdBooking.id, received: true);
         context.pushReplacement(
           '/customer/ticket/${createdBooking.id}',
           extra: createdBooking,
@@ -444,6 +474,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
       );
       if (!mounted) return;
       if (confirmed) {
+        _notifyBooking(createdBooking.id);
         context.pushReplacement('/customer/ticket/${createdBooking.id}');
       }
     } catch (e) {
@@ -472,6 +503,8 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final chosen = ref.watch(selectedPaymentMethodProvider);
+    final methods = ref.watch(paymentMethodsProvider);
     return FutureBuilder<GroundModel?>(
       future: _ground,
       builder: (context, snapshot) {
@@ -495,31 +528,31 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
             .clamp(0, double.infinity);
 
         return Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           appBar: AppBar(
-            backgroundColor: Colors.white,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             elevation: 0,
             leading: IconButton(
-              icon: const Icon(
+              icon: Icon(
                 Icons.arrow_back_ios_new_rounded,
-                color: AppColors.navy,
+                color: Theme.of(context).colorScheme.onSurface,
                 size: 20,
               ),
               onPressed: () => context.pop(),
             ),
             title: Text(
               ground.name,
-              style: const TextStyle(
-                color: AppColors.navy,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
               ),
             ),
             actions: [
               IconButton(
-                icon: const Icon(
+                icon: Icon(
                   Icons.info_outline_rounded,
-                  color: AppColors.navy,
+                  color: Theme.of(context).colorScheme.onSurface,
                   size: 22,
                 ),
                 onPressed: () {},
@@ -537,12 +570,12 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Date Selector Header & Day Cards
-                    const Text(
+                    Text(
                       'Select Date',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -551,12 +584,12 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     const SizedBox(height: 20),
 
                     // Court / Pitch Selector
-                    const Text(
+                    Text(
                       'Select Court',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -578,12 +611,12 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     const SizedBox(height: 24),
 
                     if (_pitch != null) ...[
-                      const Text(
+                      Text(
                         'Duration',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 16,
-                          color: AppColors.navy,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -639,7 +672,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                       children: [
                         _buildLegendItem(AppColors.emerald, 'Selected'),
                         _buildLegendItem(
-                          AppColors.borderLight,
+                          Theme.of(context).colorScheme.outlineVariant,
                           'Available',
                           isBorder: true,
                         ),
@@ -675,19 +708,23 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceSecondaryLight,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.borderLight),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Booking Breakdown',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.navy,
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -706,21 +743,23 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                             '- PKR ${platformDiscount.toInt()}',
                             isDiscount: true,
                           ),
-                          const Divider(
+                          Divider(
                             height: 20,
-                            color: AppColors.borderLight,
+                            color: Theme.of(context).colorScheme.outlineVariant,
                           ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   'Total Payable',
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.navy,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface,
                                   ),
                                 ),
                               ),
@@ -742,12 +781,22 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     const SizedBox(height: 18),
 
                     // Payment Method Selector
-                    const Text(
+                    TextButton.icon(
+                      onPressed: _isBookingLoading
+                          ? null
+                          : () => showPaymentMethodsSheet(context),
+                      icon: const Icon(Icons.wallet_outlined),
+                      label: Text(
+                        chosen.title,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
                       'Payment Method',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -755,6 +804,14 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                       spacing: 10,
                       runSpacing: 8,
                       children: PaymentProviderOption.values.map((opt) {
+                        final match = methods
+                            .where(
+                              (m) =>
+                                  m.type.name == opt.name ||
+                                  (m.type == PaymentType.cash &&
+                                      opt == PaymentProviderOption.payAtVenue),
+                            )
+                            .firstOrNull;
                         final isSelected = _selectedPayment == opt;
                         return ChoiceChip(
                           label: Text(opt.displayName),
@@ -767,11 +824,18 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                                 : FontWeight.w500,
                             color: isSelected
                                 ? AppColors.emeraldDark
-                                : AppColors.navy,
+                                : Theme.of(context).colorScheme.onSurface,
                           ),
-                          onSelected: _isBookingLoading || !opt.available
+                          onSelected:
+                              _isBookingLoading ||
+                                  !opt.available ||
+                                  match == null
                               ? null
-                              : (_) => setState(() => _selectedPayment = opt),
+                              : (_) => ref
+                                    .read(
+                                      selectedPaymentMethodProvider.notifier,
+                                    )
+                                    .selectMethod(match),
                         );
                       }).toList(),
                     ),
@@ -794,7 +858,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     vertical: 14,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.surface,
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.08),
@@ -812,21 +876,25 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Total Amount',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: AppColors.textSecondaryLight,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                               Text(
                                 formatPkr((totalPayable * 100).round()),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w900,
-                                  color: AppColors.navy,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface,
                                 ),
                               ),
                             ],
@@ -936,12 +1004,14 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
               width: 58,
               margin: const EdgeInsets.only(right: 10),
               decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFF064E3B) : Colors.white,
+                color: isSelected
+                    ? const Color(0xFF064E3B)
+                    : Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isSelected
                       ? const Color(0xFF064E3B)
-                      : AppColors.borderLight,
+                      : Theme.of(context).colorScheme.outlineVariant,
                   width: isSelected ? 2 : 1,
                 ),
                 boxShadow: isSelected
@@ -964,7 +1034,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                       fontWeight: FontWeight.w600,
                       color: isSelected
                           ? Colors.white70
-                          : AppColors.textSecondaryLight,
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -973,7 +1043,9 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: isSelected ? Colors.white : AppColors.navy,
+                      color: isSelected
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ],
@@ -998,10 +1070,14 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.emeraldContainer : Colors.white,
+          color: isSelected
+              ? AppColors.emeraldContainer
+              : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? AppColors.emerald : AppColors.borderLight,
+            color: isSelected
+                ? AppColors.emerald
+                : Theme.of(context).colorScheme.outlineVariant,
             width: isSelected ? 1.5 : 1,
           ),
         ),
@@ -1010,7 +1086,9 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? AppColors.emeraldDark : AppColors.navy,
+            color: isSelected
+                ? AppColors.emeraldDark
+                : Theme.of(context).colorScheme.onSurface,
           ),
         ),
       ),
@@ -1033,9 +1111,9 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
         const SizedBox(width: 6),
         Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
-            color: AppColors.textSecondaryLight,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -1049,10 +1127,10 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: AppColors.textSecondaryLight,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: 8),
@@ -1083,15 +1161,15 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                   color: isSelected
                       ? AppColors.emerald
                       : isBooked
-                      ? const Color(0xFFF1F5F9)
-                      : Colors.white,
+                      ? Theme.of(context).colorScheme.surfaceContainerHighest
+                      : Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: isSelected
                         ? AppColors.emerald
                         : isBooked
                         ? const Color(0xFFE2E8F0)
-                        : AppColors.borderLight,
+                        : Theme.of(context).colorScheme.outlineVariant,
                   ),
                 ),
                 child: Row(
@@ -1105,27 +1183,29 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                       ),
                       const SizedBox(width: 4),
                     ],
-                    Text(
-                      mine
-                          ? '$slot · Yours'
-                          : closed
-                          ? '$slot · Unavailable'
-                          : reserved
-                          ? '$slot · Booked'
-                          : slot,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: isSelected
-                            ? Colors.white
-                            : isBooked
-                            ? AppColors.textMutedLight
-                            : AppColors.navy,
-                        decoration: isBooked && !reserved
-                            ? TextDecoration.lineThrough
-                            : null,
+                    Flexible(
+                      child: Text(
+                        mine
+                            ? '$slot · Yours'
+                            : closed
+                            ? '$slot · Unavailable'
+                            : reserved
+                            ? '$slot · Booked'
+                            : slot,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: isSelected
+                              ? Colors.white
+                              : isBooked
+                              ? Theme.of(context).colorScheme.onSurfaceVariant
+                              : Theme.of(context).colorScheme.onSurface,
+                          decoration: isBooked && !reserved
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
                       ),
                     ),
                   ],
@@ -1257,7 +1337,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     onPressed: openCheckoutAndPoll,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.emerald,
-                      foregroundColor: Colors.white,
+                      foregroundColor: Theme.of(context).colorScheme.surface,
                     ),
                     child: const Text('Proceed to Checkout'),
                   ),
@@ -1287,7 +1367,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
                     onPressed: () => Navigator.pop(ctx, true),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.emerald,
-                      foregroundColor: Colors.white,
+                      foregroundColor: Theme.of(context).colorScheme.surface,
                     ),
                     child: const Text('View Match Pass'),
                   ),
@@ -1313,7 +1393,7 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
               fontSize: 13,
               color: isDiscount
                   ? AppColors.emeraldDark
-                  : AppColors.textSecondaryLight,
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -1323,7 +1403,9 @@ class _SlotBookingScreenState extends ConsumerState<SlotBookingScreen> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: isDiscount ? AppColors.emeraldDark : AppColors.navy,
+            color: isDiscount
+                ? AppColors.emeraldDark
+                : Theme.of(context).colorScheme.onSurface,
           ),
         ),
       ],

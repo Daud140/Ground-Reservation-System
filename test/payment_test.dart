@@ -18,11 +18,17 @@ class _InMemoryBookingRepo extends MockBookingRepository {
   Future<List<BookingModel>> getAllBookings() async => items;
 
   @override
-  Future<List<BookingModel>> getBookingsForGroundAndDate(String groundId, String date) async =>
+  Future<List<BookingModel>> getBookingsForGroundAndDate(
+    String groundId,
+    String date,
+  ) async =>
       items.where((b) => b.groundId == groundId && b.date == date).toList();
 
   @override
-  Future<void> updateBookingStatus(String bookingId, BookingStatus newStatus) async {
+  Future<void> updateBookingStatus(
+    String bookingId,
+    BookingStatus newStatus,
+  ) async {
     final idx = items.indexWhere((b) => b.id == bookingId);
     if (idx >= 0) {
       items[idx] = items[idx].copyWith(status: newStatus);
@@ -80,7 +86,10 @@ void main() {
       );
 
       expect(uiState, equals(PaymentUiState.success));
-      expect(await paymentRepo.getPaymentStatusForBooking('GZ-PAY1'), equals('succeeded'));
+      expect(
+        await paymentRepo.getPaymentStatusForBooking('GZ-PAY1'),
+        equals('succeeded'),
+      );
       expect(bookingRepo.items.first.status, equals(BookingStatus.confirmed));
     });
 
@@ -104,7 +113,9 @@ void main() {
         createdAt: DateTime.now(),
       );
 
-      final paymentRepo = MockPaymentRepository(_InMemoryBookingRepo([booking]));
+      final paymentRepo = MockPaymentRepository(
+        _InMemoryBookingRepo([booking]),
+      );
       final session = await paymentRepo.createPaymentSession(
         bookingId: 'GZ-VENUE1',
         provider: PaymentProviderOption.payAtVenue,
@@ -117,7 +128,9 @@ void main() {
   });
 
   group('SlotBookingScreen Payment UI', () {
-    testWidgets('displays JazzCash, EasyPaisa, and Pay at Venue options', (tester) async {
+    testWidgets('displays JazzCash, EasyPaisa, and Pay at Venue options', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -127,7 +140,9 @@ void main() {
         ProviderScope(
           overrides: [
             groundRepositoryProvider.overrideWithValue(_InMemoryGroundRepo()),
-            bookingRepositoryProvider.overrideWithValue(_InMemoryBookingRepo([])),
+            bookingRepositoryProvider.overrideWithValue(
+              _InMemoryBookingRepo([]),
+            ),
           ],
           child: const MaterialApp(
             home: SlotBookingScreen(groundId: 'ground_1'),
@@ -140,6 +155,18 @@ void main() {
       expect(find.text('JazzCash'), findsOneWidget);
       expect(find.text('EasyPaisa'), findsOneWidget);
       expect(find.text('Pay at Venue'), findsOneWidget);
+      for (final pair in const {
+        'EasyPaisa': 'EasyPaisa Account',
+        'Pay at Venue': 'Cash on Arrival',
+        'JazzCash': 'JazzCash Wallet',
+      }.entries) {
+        final shortcut = find.text(pair.key);
+        await tester.ensureVisible(shortcut);
+        await tester.pumpAndSettle();
+        await tester.tap(shortcut);
+        await tester.pumpAndSettle();
+        expect(find.text(pair.value), findsOneWidget);
+      }
     });
   });
 }

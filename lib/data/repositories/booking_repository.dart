@@ -6,6 +6,7 @@ import 'package:hive/hive.dart';
 
 import '../../core/storage/hive_boxes.dart';
 import '../../features/booking/models/booking_model.dart';
+import '../demo/fake_database.dart';
 
 /// Abstract contract for Bookings and Reservations
 abstract class BookingRepository {
@@ -42,25 +43,36 @@ abstract class BookingRepository {
   Future<double> getOwnerRevenue(String ownerId);
 }
 
-/// Offline Hive-persisted Mock implementation for Mid-Term
+/// In-memory FakeDatabase backed with Hive persistence sync
 class MockBookingRepository implements BookingRepository {
   @override
   Future<List<BookingModel>> getAllBookings() async {
-    final bookingsBox = Hive.box(HiveBoxes.bookingsBox);
-    final List<BookingModel> list = [];
-
-    for (final key in bookingsBox.keys) {
-      final raw = bookingsBox.get(key);
-      if (raw != null) {
-        list.add(
-          BookingModel.fromJson(
-            Map<String, dynamic>.from(jsonDecode(raw as String)),
-          ),
-        );
+    // 1. Try Hive if available
+    try {
+      if (Hive.isBoxOpen(HiveBoxes.bookingsBox)) {
+        final bookingsBox = Hive.box(HiveBoxes.bookingsBox);
+        if (bookingsBox.isNotEmpty) {
+          final List<BookingModel> list = [];
+          for (final key in bookingsBox.keys) {
+            final raw = bookingsBox.get(key);
+            if (raw != null) {
+              list.add(
+                BookingModel.fromJson(
+                  Map<String, dynamic>.from(jsonDecode(raw as String)),
+                ),
+              );
+            }
+          }
+          if (list.isNotEmpty) {
+            list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+            return list;
+          }
+        }
       }
-    }
+    } catch (_) {}
 
-    // Sort by createdAt descending (most recent first)
+    // 2. Fallback to FakeDatabase
+    final list = FakeDatabase.instance.getAllBookings().toList();
     list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
   }
@@ -160,10 +172,18 @@ class MockBookingRepository implements BookingRepository {
       );
     }
 
-    // 2. Persist to Hive
-    final bookingsBox = Hive.box(HiveBoxes.bookingsBox);
+    // 2. Persist in FakeDatabase
     final saved = booking.copyWith(courtName: courtName);
-    await bookingsBox.put(saved.id, jsonEncode(saved.toJson()));
+    FakeDatabase.instance.createBooking(saved);
+
+    // 3. Persist to Hive if open
+    try {
+      if (Hive.isBoxOpen(HiveBoxes.bookingsBox)) {
+        final bookingsBox = Hive.box(HiveBoxes.bookingsBox);
+        await bookingsBox.put(saved.id, jsonEncode(saved.toJson()));
+      }
+    } catch (_) {}
+
     return saved;
   }
 
@@ -172,17 +192,20 @@ class MockBookingRepository implements BookingRepository {
     String bookingId,
     BookingStatus newStatus,
   ) async {
-    final bookingsBox = Hive.box(HiveBoxes.bookingsBox);
-    final raw = bookingsBox.get(bookingId);
-    if (raw == null) {
-      throw Exception('Booking with ID $bookingId not found.');
-    }
-
-    final current = BookingModel.fromJson(
-      Map<String, dynamic>.from(jsonDecode(raw as String)),
-    );
-    final updated = current.copyWith(status: newStatus);
-    await bookingsBox.put(bookingId, jsonEncode(updated.toJson()));
+    FakeDatabase.instance.updateBookingStatus(bookingId, newStatus);
+    try {
+      if (Hive.isBoxOpen(HiveBoxes.bookingsBox)) {
+        final bookingsBox = Hive.box(HiveBoxes.bookingsBox);
+        final raw = bookingsBox.get(bookingId);
+        if (raw != null) {
+          final current = BookingModel.fromJson(
+            Map<String, dynamic>.from(jsonDecode(raw as String)),
+          );
+          final updated = current.copyWith(status: newStatus);
+          await bookingsBox.put(bookingId, jsonEncode(updated.toJson()));
+        }
+      }
+    } catch (_) {}
   }
 
   @override

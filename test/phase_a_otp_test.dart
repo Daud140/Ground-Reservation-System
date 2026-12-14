@@ -35,8 +35,7 @@ void main() {
   test('both email formats use one code, no confirmation link', () {
     for (final purpose in ['confirmation', 'recovery']) {
       for (final ext in ['txt', 'html']) {
-        final body = File('supabase/templates/$purpose.$ext')
-            .readAsStringSync();
+        final body = File('test/fixtures/otp/$purpose.$ext').readAsStringSync();
         expect('{{ .Token }}'.allMatches(body), hasLength(1));
         expect(body, isNot(contains('ConfirmationURL')));
         if (ext == 'html') {
