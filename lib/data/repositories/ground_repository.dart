@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:hive/hive.dart';
 
 import '../../core/storage/hive_boxes.dart';
+import '../../core/storage/local_storage_service.dart';
 import '../../features/customer/models/ground_model.dart';
 import '../demo/fake_database.dart';
 
@@ -11,7 +12,7 @@ abstract class GroundRepository {
   Future<List<GroundModel>> getAllGrounds();
   Future<List<GroundModel>> getGroundsByOwner(String ownerId);
   Future<GroundModel?> getGroundById(String id);
-  Future<void> addGround(GroundModel ground);
+  Future<GroundModel> addGround(GroundModel ground);
   Future<void> updateGround(GroundModel ground);
   Future<void> deleteGround(String id);
   Future<List<GroundModel>> searchGrounds({
@@ -20,6 +21,9 @@ abstract class GroundRepository {
     double? maxPrice,
     double? minRating,
   });
+  Future<List<String>> getFavoriteGroundIds();
+  Future<bool> toggleFavorite(String groundId);
+  Future<void> addGroundImage(String groundId, String imageUrl);
 }
 
 /// In-memory FakeDatabase backed with Hive persistence sync
@@ -75,7 +79,7 @@ class MockGroundRepository implements GroundRepository {
   }
 
   @override
-  Future<void> addGround(GroundModel ground) async {
+  Future<GroundModel> addGround(GroundModel ground) async {
     FakeDatabase.instance.addGround(ground);
     try {
       if (Hive.isBoxOpen(HiveBoxes.groundsBox)) {
@@ -83,6 +87,7 @@ class MockGroundRepository implements GroundRepository {
         await groundsBox.put(ground.id, jsonEncode(ground.toJson()));
       }
     } catch (_) {}
+    return ground;
   }
 
   @override
@@ -141,5 +146,24 @@ class MockGroundRepository implements GroundRepository {
 
       return true;
     }).toList();
+  }
+
+  @override
+  Future<List<String>> getFavoriteGroundIds() async {
+    return LocalStorageService.instance.getFavoriteGroundIds();
+  }
+
+  @override
+  Future<bool> toggleFavorite(String groundId) async {
+    await LocalStorageService.instance.toggleFavorite(groundId);
+    return LocalStorageService.instance.isFavorite(groundId);
+  }
+
+  @override
+  Future<void> addGroundImage(String groundId, String imageUrl) async {
+    final ground = await getGroundById(groundId);
+    if (ground == null) return;
+    final updatedImages = [...ground.images, imageUrl];
+    await updateGround(ground.copyWith(images: updatedImages));
   }
 }

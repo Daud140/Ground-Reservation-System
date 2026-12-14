@@ -12,6 +12,10 @@ class AppTheme {
   // ---------------------------------------------------------------------------
   // DESIGN TOKENS & DIMENSIONS
   // ---------------------------------------------------------------------------
+  static const gaps = <double>[4, 8, 12, 16, 24];
+  static const typeScale = <double>[12, 14, 16, 20, 24, 32];
+  static const limeFill = Color(0xffc6f432);
+  static const ink = Color(0xff0b1220);
   static const double cardRadius = 20.0;
   static const double buttonRadius = 16.0;
   static const double inputRadius = 14.0;
@@ -21,7 +25,7 @@ class AppTheme {
   // CORE BRAND COLORS
   // ---------------------------------------------------------------------------
   static const Color emerald = Color(0xFF10B981);
-  static const Color emeraldDark = Color(0xFF059669);
+  static const Color emeraldDark = Color(0xFF04734F);
   static const Color emeraldDeep = Color(0xFF064E3B);
   static const Color emeraldLight = Color(0xFF34D399);
   static const Color emeraldContainer = Color(0xFFD1FAE5);
@@ -34,7 +38,7 @@ class AppTheme {
   static const Color navyLight = Color(0xFF1E293B);
   static const Color navyLighter = Color(0xFF334155);
 
-  static const Color backgroundLight = Color(0xFFF8FAFC);
+  static const Color backgroundLight = Color(0xFFF6F8EF);
   static const Color surfaceLight = Color(0xFFFFFFFF);
   static const Color surfaceSecondaryLight = Color(0xFFF1F5F9);
   static const Color borderLight = Color(0xFFE2E8F0);
@@ -42,9 +46,9 @@ class AppTheme {
   // ---------------------------------------------------------------------------
   // GRADIENTS (Emerald to Lime & Deep Turf Sports Gradients)
   // ---------------------------------------------------------------------------
-  /// Emerald-to-Lime vibrant gradient for primary actions and accents
+  /// Dark emerald stops preserve contrast under white button labels.
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF047857), Color(0xFF10B981), Color(0xFF84CC16)],
+    colors: [Color(0xFF064E3B), Color(0xFF066447), Color(0xFF04734F)],
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
   );
@@ -141,12 +145,20 @@ class AppTheme {
     final fontName = GoogleFonts.plusJakartaSans().fontFamily;
 
     return ThemeData(
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          backgroundColor: limeFill,
+          foregroundColor: ink,
+        ),
+      ),
       useMaterial3: true,
       brightness: Brightness.light,
       fontFamily: fontName,
       colorScheme: const ColorScheme(
         brightness: Brightness.light,
-        primary: emerald,
+        primary: Color(0xff3f7d00),
         onPrimary: Colors.white,
         primaryContainer: emeraldContainer,
         onPrimaryContainer: navy,
@@ -236,12 +248,20 @@ class AppTheme {
     final fontName = GoogleFonts.plusJakartaSans().fontFamily;
 
     return ThemeData(
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          backgroundColor: limeFill,
+          foregroundColor: ink,
+        ),
+      ),
       useMaterial3: true,
       brightness: Brightness.dark,
       fontFamily: fontName,
       colorScheme: const ColorScheme(
         brightness: Brightness.dark,
-        primary: emerald,
+        primary: limeFill,
         onPrimary: navy,
         primaryContainer: navyLighter,
         onPrimaryContainer: Colors.white,

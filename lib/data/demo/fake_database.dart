@@ -32,23 +32,29 @@ class FakeDatabase {
 
     // 1. Mandatory demo accounts requested by the user:
     // customer@groundzero.sport and owner@groundzero.sport (password 123456)
-    const customerSportDemo = UserModel(
-      id: 'customer_sport_demo',
-      name: 'Ali Raza',
-      email: 'customer@groundzero.sport',
-      phone: '+92 300 1234567',
-      role: UserRole.customer,
+    addUser(
+      user: const UserModel(
+        id: 'customer_sport_demo',
+        name: 'Demo Customer',
+        email: 'customer@groundzero.sport',
+        phone: '',
+        role: UserRole.customer,
+      ),
+      password: '123456',
     );
-    addUser(user: customerSportDemo, password: '123456');
 
-    const ownerSportDemo = UserModel(
-      id: 'owner_sport_demo',
-      name: 'Hamza Malik',
-      email: 'owner@groundzero.sport',
-      phone: '+92 333 5123456',
-      role: UserRole.owner,
+
+    addUser(
+      user: const UserModel(
+        id: 'owner_sport_demo',
+        name: 'Demo Owner',
+        email: 'owner@groundzero.sport',
+        phone: '',
+        role: UserRole.owner,
+      ),
+      password: '123456',
     );
-    addUser(user: ownerSportDemo, password: '123456');
+
 
     // 2. Pre-load all demo users
     for (final demoUser in DemoData.users) {

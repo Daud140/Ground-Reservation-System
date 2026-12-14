@@ -13,7 +13,15 @@ import '../../shared/widgets/app_logo.dart';
 class CustomerHomeScreen extends ConsumerStatefulWidget {
   final Function(int)? onNavigateTab;
 
-  const CustomerHomeScreen({super.key, this.onNavigateTab});
+  const CustomerHomeScreen({
+    super.key,
+    this.onNavigateTab,
+    this.alertKey,
+    this.slotKey,
+    this.scroll,
+  });
+  final Key? alertKey, slotKey;
+  final ScrollController? scroll;
 
   @override
   ConsumerState<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
@@ -21,13 +29,13 @@ class CustomerHomeScreen extends ConsumerStatefulWidget {
 
 class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
   SportType? _selectedSport;
+  late final groundsFuture = ref.read(groundRepositoryProvider).getAllGrounds();
   String _selectedCity = 'Islamabad, PK';
   final Set<String> _favoriteGroundIds = {'ground_1'};
   String _searchQuery = '';
 
   @override
   Widget build(BuildContext context) {
-    final groundRepo = ref.watch(groundRepositoryProvider);
     final authState = ref.watch(authProvider);
     final user = authState.user;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -59,7 +67,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       ),
       body: SafeArea(
         child: FutureBuilder<List<GroundModel>>(
-          future: groundRepo.getAllGrounds(),
+          future: groundsFuture,
           builder: (context, snapshot) {
             final grounds = snapshot.data ?? [];
             final filteredGrounds = grounds.where((g) {
@@ -78,6 +86,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             final featuredGround = grounds.isNotEmpty ? grounds.first : null;
 
             return CustomScrollView(
+              controller: widget.scroll,
               slivers: [
                 // Top App Bar
                 SliverToBoxAdapter(
@@ -92,7 +101,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                             const GroundZeroLogo(size: 26),
                             const Spacer(),
                             // Notification bell with live unread badge
-                            const NotificationBellIcon(),
+                            NotificationBellIcon(key: widget.alertKey),
                             const SizedBox(width: 10),
                             // User avatar
                             GesturableAvatar(
@@ -251,6 +260,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                 ],
                               ),
                               child: IconButton(
+                                key: widget.slotKey,
                                 tooltip: 'Interactive Grounds Map',
                                 icon: const Icon(
                                   Icons.map_rounded,

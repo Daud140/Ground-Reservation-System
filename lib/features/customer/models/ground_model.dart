@@ -1,3 +1,7 @@
+import 'package:latlong2/latlong.dart';
+
+import 'venue_point.dart';
+
 enum SportType {
   football,
   cricket,
@@ -49,6 +53,8 @@ class GroundModel {
   final SportType sportType;
   final String location;
   final String address;
+  final LatLng? point;
+  final Map<int, ({String open, String close, bool closed})> hours;
   final double pricePerHour;
   final double rating;
   final int reviewsCount;
@@ -58,6 +64,10 @@ class GroundModel {
   final List<String> images;
   final String description;
   final bool isActive;
+  final String surfaceType;
+  final bool weekdayOpen;
+  final bool weekendOpen;
+  final bool peakHourSurcharge;
 
   const GroundModel({
     required this.id,
@@ -66,6 +76,8 @@ class GroundModel {
     required this.sportType,
     required this.location,
     required this.address,
+    this.point,
+    this.hours = const {},
     required this.pricePerHour,
     required this.rating,
     required this.reviewsCount,
@@ -75,6 +87,10 @@ class GroundModel {
     required this.images,
     required this.description,
     this.isActive = true,
+    this.surfaceType = 'Artificial Grass 50mm',
+    this.weekdayOpen = true,
+    this.weekendOpen = true,
+    this.peakHourSurcharge = true,
   });
 
   String get primaryImage => images.isNotEmpty
@@ -82,6 +98,7 @@ class GroundModel {
       : 'assets/images/ground_futsal_rawal.jpg';
 
   double get latitude {
+    if (point != null) return point!.latitude;
     switch (id) {
       case 'ground_1':
         return 33.7215; // F-7 Markaz Islamabad
@@ -105,6 +122,7 @@ class GroundModel {
   }
 
   double get longitude {
+    if (point != null) return point!.longitude;
     switch (id) {
       case 'ground_1':
         return 73.0560;
@@ -135,6 +153,18 @@ class GroundModel {
       'sportType': sportType.name,
       'location': location,
       'address': address,
+      if (point != null) 'latitude': point!.latitude,
+      if (point != null) 'longitude': point!.longitude,
+      if (hours.isNotEmpty)
+        'hours': [
+          for (final day in hours.entries)
+            {
+              'weekday': day.key,
+              'opens_at': day.value.open,
+              'closes_at': day.value.close,
+              'is_closed': day.value.closed,
+            },
+        ],
       'pricePerHour': pricePerHour,
       'rating': rating,
       'reviewsCount': reviewsCount,
@@ -144,6 +174,10 @@ class GroundModel {
       'images': images,
       'description': description,
       'isActive': isActive,
+      'surfaceType': surfaceType,
+      'weekdayOpen': weekdayOpen,
+      'weekendOpen': weekendOpen,
+      'peakHourSurcharge': peakHourSurcharge,
     };
   }
 
@@ -158,6 +192,8 @@ class GroundModel {
       ),
       location: json['location'] as String,
       address: json['address'] as String,
+      point: VenuePoint.read(json),
+      hours: parseHours(json['hours']),
       pricePerHour: (json['pricePerHour'] as num).toDouble(),
       rating: (json['rating'] as num).toDouble(),
       reviewsCount: (json['reviewsCount'] as num).toInt(),
@@ -167,8 +203,28 @@ class GroundModel {
       images: List<String>.from(json['images'] ?? []),
       description: json['description'] as String? ?? '',
       isActive: json['isActive'] as bool? ?? true,
+      surfaceType: json['surfaceType'] as String? ?? 'Artificial Grass 50mm',
+      weekdayOpen: json['weekdayOpen'] as bool? ?? true,
+      weekendOpen: json['weekendOpen'] as bool? ?? true,
+      peakHourSurcharge: json['peakHourSurcharge'] as bool? ?? true,
     );
   }
+
+  static Map<int, ({String open, String close, bool closed})> parseHours(
+    Object? data,
+  ) => {
+    if (data is List)
+      for (final day in data)
+        if (day is Map &&
+            day['weekday'] is int &&
+            day['opens_at'] is String &&
+            day['closes_at'] is String)
+          day['weekday'] as int: (
+            open: day['opens_at'] as String,
+            close: day['closes_at'] as String,
+            closed: day['is_closed'] == true,
+          ),
+  };
 
   GroundModel copyWith({
     String? id,
@@ -177,6 +233,7 @@ class GroundModel {
     SportType? sportType,
     String? location,
     String? address,
+    LatLng? point,
     double? pricePerHour,
     double? rating,
     int? reviewsCount,
@@ -186,6 +243,10 @@ class GroundModel {
     List<String>? images,
     String? description,
     bool? isActive,
+    String? surfaceType,
+    bool? weekdayOpen,
+    bool? weekendOpen,
+    bool? peakHourSurcharge,
   }) {
     return GroundModel(
       id: id ?? this.id,
@@ -194,6 +255,8 @@ class GroundModel {
       sportType: sportType ?? this.sportType,
       location: location ?? this.location,
       address: address ?? this.address,
+      point: point ?? this.point,
+      hours: hours,
       pricePerHour: pricePerHour ?? this.pricePerHour,
       rating: rating ?? this.rating,
       reviewsCount: reviewsCount ?? this.reviewsCount,
@@ -203,6 +266,10 @@ class GroundModel {
       images: images ?? this.images,
       description: description ?? this.description,
       isActive: isActive ?? this.isActive,
+      surfaceType: surfaceType ?? this.surfaceType,
+      weekdayOpen: weekdayOpen ?? this.weekdayOpen,
+      weekendOpen: weekendOpen ?? this.weekendOpen,
+      peakHourSurcharge: peakHourSurcharge ?? this.peakHourSurcharge,
     );
   }
 }

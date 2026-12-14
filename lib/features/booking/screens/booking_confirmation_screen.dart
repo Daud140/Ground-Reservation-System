@@ -1,3 +1,5 @@
+import '../../../core/utils/map_launcher.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +7,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/router/route_names.dart';
-import '../../../core/utils/map_launcher.dart';
 import '../../../data/repositories/repository_providers.dart';
 import '../models/booking_model.dart';
 
@@ -22,30 +23,16 @@ class BookingConfirmationScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bookingRepo = ref.watch(bookingRepositoryProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final bgColor = Theme.of(context).scaffoldBackgroundColor;
-    final cardColor = isDark ? const Color(0xFF1E293B) : Colors.white;
-    final secondaryCardColor = isDark
-        ? const Color(0xFF0F172A)
-        : AppColors.surfaceSecondaryLight;
-    final textColor = isDark ? Colors.white : AppColors.navy;
-    final subtextColor = isDark
-        ? const Color(0xFF94A3B8)
-        : AppColors.textSecondaryLight;
-    final borderColor = isDark
-        ? const Color(0xFF334155)
-        : AppColors.borderLight;
 
     return Scaffold(
-      backgroundColor: bgColor,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: bgColor,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
         leading: IconButton(
           icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: textColor,
+            color: Theme.of(context).colorScheme.onSurface,
             size: 20,
           ),
           onPressed: () => context.go(AppRoutes.customerRoot),
@@ -53,14 +40,18 @@ class BookingConfirmationScreen extends ConsumerWidget {
         title: Text(
           'Booking Confirmation',
           style: TextStyle(
-            color: textColor,
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
         ),
         actions: [
           IconButton(
-            icon: Icon(Icons.share_outlined, color: textColor, size: 22),
+            icon: Icon(
+              Icons.share_outlined,
+              color: Theme.of(context).colorScheme.onSurface,
+              size: 22,
+            ),
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
@@ -74,22 +65,52 @@ class BookingConfirmationScreen extends ConsumerWidget {
       body: FutureBuilder<List<BookingModel>>(
         future: bookingRepo.getAllBookings(),
         builder: (context, snapshot) {
-          BookingModel? booking = bookingExtra;
-          if (booking == null && snapshot.hasData) {
-            try {
-              booking = snapshot.data!.firstWhere((b) => b.id == bookingId);
-            } catch (_) {
-              booking = snapshot.data!.isNotEmpty ? snapshot.data!.first : null;
-            }
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
           }
-
-          final venueName = booking?.groundName ?? 'Apex Arena 5-a-side Turf';
-          final venueLocation =
-              booking?.groundLocation ?? 'Bahria Town, Islamabad';
-          final dateStr = booking?.date ?? '2026-10-26';
-          final timeSlot = booking?.timeSlot ?? '08:00 PM - 09:00 PM';
-          final amount = booking?.totalPrice ?? 4200.0;
-          final qrData = booking?.qrCodeData ?? 'GROUNDZERO-$bookingId';
+          final booking = snapshot.data
+              ?.where((b) => b.id == bookingId)
+              .firstOrNull;
+          if (booking == null || booking.status != BookingStatus.confirmed) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      booking == null
+                          ? 'Booking unavailable'
+                          : booking.status.displayName,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      booking == null
+                          ? 'Check My Games for your latest booking status.'
+                          : '${booking.groundName} · ${booking.courtName}\n${booking.date} · ${booking.timeSlot}',
+                      textAlign: TextAlign.center,
+                    ),
+                    if (booking?.status == BookingStatus.pending)
+                      const Text(
+                        'Your pass will be available after confirmation.',
+                        textAlign: TextAlign.center,
+                      ),
+                    TextButton(
+                      onPressed: () => context.go(AppRoutes.customerRoot),
+                      child: const Text('Back to home'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          final venueName = booking.groundName;
+          final venueLocation = booking.groundLocation;
+          final dateStr = booking.date;
+          final timeSlot = booking.timeSlot;
+          final amount = booking.totalPrice;
+          final qrData = booking.qrCodeData;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
@@ -113,21 +134,22 @@ class BookingConfirmationScreen extends ConsumerWidget {
                   ),
                   child: const Center(
                     child: Icon(
-                      Icons.check_rounded,
+                      Icons.check_circle_rounded,
                       color: AppColors.emeraldDark,
-                      size: 42,
+                      size: 48,
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
 
-                // Success Title
+                // Confirmation Headline
                 Text(
-                  'Reservation Locked!',
+                  'Booking Confirmed!',
                   style: TextStyle(
-                    fontSize: 22,
+                    fontSize: 24,
                     fontWeight: FontWeight.w900,
-                    color: textColor,
+                    letterSpacing: -0.5,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -136,7 +158,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,
-                    color: subtextColor,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     height: 1.4,
                   ),
                 ),
@@ -146,9 +168,13 @@ class BookingConfirmationScreen extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: secondaryCardColor,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: borderColor),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -162,9 +188,9 @@ class BookingConfirmationScreen extends ConsumerWidget {
                               color: AppColors.emerald,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.sports_soccer,
-                              color: Colors.white,
+                              color: Theme.of(context).colorScheme.surface,
                               size: 26,
                             ),
                           ),
@@ -178,7 +204,9 @@ class BookingConfirmationScreen extends ConsumerWidget {
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
-                                    color: textColor,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -186,7 +214,9 @@ class BookingConfirmationScreen extends ConsumerWidget {
                                   venueLocation,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: subtextColor,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                                 ),
                               ],
@@ -194,7 +224,10 @@ class BookingConfirmationScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      Divider(height: 24, color: borderColor),
+                      Divider(
+                        height: 24,
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -206,7 +239,9 @@ class BookingConfirmationScreen extends ConsumerWidget {
                                   'Date & Time',
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: subtextColor,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -216,7 +251,9 @@ class BookingConfirmationScreen extends ConsumerWidget {
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
-                                    color: textColor,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface,
                                   ),
                                 ),
                               ],
@@ -253,13 +290,12 @@ class BookingConfirmationScreen extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: Colors
-                        .white, // Always high contrast white for QR reader
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: borderColor),
+                    border: Border.all(color: AppColors.borderLight),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
+                        color: Colors.black.withValues(alpha: 0.04),
                         blurRadius: 16,
                         offset: const Offset(0, 4),
                       ),
@@ -309,6 +345,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: _buildActionButton(
+                        context,
                         Icons.calendar_month_outlined,
                         'Calendar',
                         () {
@@ -320,14 +357,12 @@ class BookingConfirmationScreen extends ConsumerWidget {
                             ),
                           );
                         },
-                        cardColor: cardColor,
-                        textColor: textColor,
-                        borderColor: borderColor,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: _buildActionButton(
+                        context,
                         Icons.share_outlined,
                         'Share Pass',
                         () {
@@ -337,27 +372,44 @@ class BookingConfirmationScreen extends ConsumerWidget {
                             ),
                           );
                         },
-                        cardColor: cardColor,
-                        textColor: textColor,
-                        borderColor: borderColor,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: _buildActionButton(
+                        context,
                         Icons.directions_outlined,
                         'Directions',
-                        () {
-                          MapLauncher.openCoordinates(
-                            context: context,
-                            latitude: 33.7215, // Islamabad ground coordinates
-                            longitude: 73.0560,
-                            title: venueName,
-                          );
+                        () async {
+                          try {
+                            final venue = await ref
+                                .read(groundRepositoryProvider)
+                                .getGroundById(booking.groundId);
+                            if (!context.mounted) return;
+                            if (venue == null ||
+                                (venue.point == null &&
+                                    !RegExp(r'^ground_[1-8]$')
+                                        .hasMatch(venue.id))) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(booking.groundLocation)),
+                              );
+                              return;
+                            }
+                            await MapLauncher.openCoordinates(
+                              context: context,
+                              latitude: venue.latitude,
+                              longitude: venue.longitude,
+                              title: venue.name,
+                            );
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Could not open directions.'),
+                              ),
+                            );
+                          }
                         },
-                        cardColor: cardColor,
-                        textColor: textColor,
-                        borderColor: borderColor,
                       ),
                     ),
                   ],
@@ -373,7 +425,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
                     onPressed: () => context.go(AppRoutes.customerRoot),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.emerald,
-                      foregroundColor: Colors.white,
+                      foregroundColor: Theme.of(context).colorScheme.surface,
                       elevation: 3,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -398,22 +450,22 @@ class BookingConfirmationScreen extends ConsumerWidget {
   }
 
   Widget _buildActionButton(
+    BuildContext context,
     IconData icon,
     String label,
-    VoidCallback onTap, {
-    required Color cardColor,
-    required Color textColor,
-    required Color borderColor,
-  }) {
+    VoidCallback onTap,
+  ) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: cardColor,
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: borderColor),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         child: Column(
           children: [
@@ -424,7 +476,7 @@ class BookingConfirmationScreen extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: textColor,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
           ],

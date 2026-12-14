@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
 import '../../core/storage/hive_boxes.dart';
@@ -10,7 +9,21 @@ import '../demo/demo_data.dart';
 
 import '../demo/fake_database.dart';
 
+/// Thrown by SupabaseAuthRepository.signUp when email OTP confirmation is required.
+class OtpVerificationRequiredException implements Exception {
+  final String email;
+  const OtpVerificationRequiredException(this.email);
+
+  @override
+  String toString() => 'Please verify the 6-digit code sent to $email.';
+}
+
 /// Abstract contract for Authentication operations
+abstract interface class GoogleAuthRepository {
+  Future<UserModel> signInWithGoogle();
+  Future<UserModel> setInitialRole(UserRole role);
+}
+
 abstract class AuthRepository {
   Future<UserModel?> getCurrentUser();
   Future<UserModel> signIn({required String email, required String password});
@@ -21,8 +34,19 @@ abstract class AuthRepository {
     required String password,
     required UserRole role,
   });
+  Future<UserModel> verifySignupOtp({
+    required String email,
+    required String token,
+  });
+  Future<void> resendSignupOtp({required String email});
   Future<void> signOut();
   Future<UserModel> quickDemoLogin(UserRole role);
+  Future<void> resetPassword(String email);
+  Future<UserModel> updateProfile({
+    required String name,
+    required String phone,
+    String? avatarUrl,
+  });
 }
 
 /// Offline Hive-persisted and FakeDatabase-backed implementation
@@ -91,58 +115,23 @@ class MockAuthRepository implements AuthRepository {
     required String password,
     required UserRole role,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    final cleanEmail = email.trim().toLowerCase();
-
-    // Prevent duplicate accounts: check FakeDatabase & Hive
-    if (FakeDatabase.instance.findByEmail(cleanEmail) != null) {
-      throw Exception(
-        'An account with this email already exists. Please sign in instead.',
-      );
-    }
-
-    if (Hive.isBoxOpen(HiveBoxes.usersBox)) {
-      final usersBox = Hive.box(HiveBoxes.usersBox);
-      for (final key in usersBox.keys) {
-        final raw = usersBox.get(key);
-        if (raw != null) {
-          final existing = UserModel.fromJson(
-            Map<String, dynamic>.from(jsonDecode(raw as String)),
-          );
-          if (existing.email.toLowerCase() == cleanEmail) {
-            throw Exception(
-              'An account with this email already exists. Please sign in instead.',
-            );
-          }
-        }
-      }
-    }
-
-    final newId = 'user_${DateTime.now().millisecondsSinceEpoch}';
-    final newUser = UserModel(
-      id: newId,
-      name: name.trim(),
-      email: cleanEmail,
-      phone: phone.trim(),
-      role: role,
+    // Never persist a real signup password or imply verification in demo mode.
+    throw Exception(
+      'Account creation requires the online service. Try a demo account instead.',
     );
+  }
 
-    // Save account in in-memory FakeDatabase
-    FakeDatabase.instance.addUser(user: newUser, password: password);
+  @override
+  Future<UserModel> verifySignupOtp({
+    required String email,
+    required String token,
+  }) async {
+    throw Exception('Email verification is unavailable in offline demo mode.');
+  }
 
-    // Save account in Hive database
-    if (Hive.isBoxOpen(HiveBoxes.usersBox)) {
-      final usersBox = Hive.box(HiveBoxes.usersBox);
-      final userMap = newUser.toJson();
-      userMap['password'] = password;
-      await usersBox.put(newId, jsonEncode(userMap));
-      debugPrint(
-        '📦 [HIVE DATABASE] SAVED NEW ACCOUNT: $newId ($cleanEmail, role: ${role.name})',
-      );
-    }
-
-    await _storage.saveCurrentUser(newUser);
-    return newUser;
+  @override
+  Future<void> resendSignupOtp({required String email}) async {
+    throw Exception('Email delivery is unavailable in offline demo mode.');
   }
 
   @override
@@ -163,5 +152,30 @@ class MockAuthRepository implements AuthRepository {
 
     await _storage.saveCurrentUser(user);
     return user;
+  }
+
+  @override
+  Future<void> resetPassword(String email) async {
+    throw Exception('Password recovery is unavailable in offline demo mode.');
+  }
+
+  @override
+  Future<UserModel> updateProfile({
+    required String name,
+    required String phone,
+    String? avatarUrl,
+  }) async {
+    final current = await getCurrentUser();
+    if (current == null) {
+      throw Exception('No active user session found.');
+    }
+    if (current.isDemo) throw Exception('Demo profiles are read only.');
+    final updated = current.copyWith(
+      name: name.trim(),
+      phone: phone.trim(),
+      avatarUrl: avatarUrl ?? current.avatarUrl,
+    );
+    await _storage.saveCurrentUser(updated);
+    return updated;
   }
 }

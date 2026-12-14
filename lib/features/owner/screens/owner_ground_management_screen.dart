@@ -1,9 +1,16 @@
+import '../../customer/models/venue_point.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../../core/config/supabase_config.dart';
+
+import '../../../core/services/supabase_storage_service.dart';
 
 import '../../../core/constants/app_assets.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../data/demo/fake_database.dart';
+
 import '../../../data/repositories/repository_providers.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../customer/models/ground_model.dart';
@@ -23,12 +30,32 @@ class _OwnerGroundManagementScreenState
   bool _weekdayOpen = true;
   bool _weekendOpen = true;
   bool _peakHourSurcharge = true;
+  String? _initializedGroundId;
+  void _syncSelectedGround(GroundModel ground) {
+    _selectedGround = ground;
+    _initializedGroundId = ground.id;
+    _nameController.text = ground.name;
+    _addressController.text = ground.address;
+    _latitude.text = ground.point?.latitude.toString() ?? '';
+    _longitude.text = ground.point?.longitude.toString() ?? '';
+    _priceController.text = ground.pricePerHour.toString();
+    _surfaceController.text = ground.surfaceType;
+    _acceptingBookings = ground.isActive;
+    _weekdayOpen = ground.weekdayOpen;
+    _weekendOpen = ground.weekendOpen;
+    _peakHourSurcharge = ground.peakHourSurcharge;
+    _activeFacilities
+      ..clear()
+      ..addAll(ground.facilities);
+  }
 
   GroundModel? _selectedGround;
   late TextEditingController _nameController;
   late TextEditingController _priceController;
   late TextEditingController _surfaceController;
   late TextEditingController _addressController;
+  final _latitude = TextEditingController(),
+      _longitude = TextEditingController();
 
   final Set<String> _activeFacilities = {
     'Floodlights',
@@ -55,25 +82,23 @@ class _OwnerGroundManagementScreenState
     _nameController.dispose();
     _priceController.dispose();
     _surfaceController.dispose();
+    _latitude.dispose();
+    _longitude.dispose();
     _addressController.dispose();
     super.dispose();
   }
 
-  void _syncSelectedGround(GroundModel ground) {
-    _selectedGround = ground;
-    _nameController.text = ground.name;
-    _priceController.text = ground.pricePerHour.toInt().toString();
-    _addressController.text = ground.address.isNotEmpty
-        ? ground.address
-        : ground.location;
-    _activeFacilities.clear();
-    _activeFacilities.addAll(ground.facilities);
-    _acceptingBookings = ground.isActive;
-  }
-
   Future<void> _handleSaveGround() async {
-    if (_selectedGround == null) return;
-
+    if (ref.read(authProvider).user?.isDemo == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Demo data is read only. Sign in with your own account to make changes.',
+          ),
+        ),
+      );
+      return;
+    }
     final name = _nameController.text.trim();
     final priceStr = _priceController.text.trim();
     final address = _addressController.text.trim();
@@ -99,7 +124,19 @@ class _OwnerGroundManagementScreenState
       return;
     }
 
+    if (_selectedGround == null) return;
+    final pin = VenuePoint.parse(_latitude.text.trim(), _longitude.text.trim());
+    if (pin == null &&
+        (_latitude.text.isNotEmpty ||
+            _longitude.text.isNotEmpty ||
+            _selectedGround?.point != null)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter valid latitude and longitude.')),
+      );
+      return;
+    }
     final updated = _selectedGround!.copyWith(
+      point: pin,
       name: name,
       pricePerHour: price,
       address: address,
@@ -108,22 +145,91 @@ class _OwnerGroundManagementScreenState
           : address,
       facilities: _activeFacilities.toList(),
       isActive: _acceptingBookings,
+      surfaceType: _surfaceController.text.trim(),
+      weekdayOpen: _weekdayOpen,
+      weekendOpen: _weekendOpen,
+      peakHourSurcharge: _peakHourSurcharge,
     );
+    try {
+      await ref.read(groundRepositoryProvider).updateGround(updated);
+      if (mounted) setState(() => _selectedGround = updated);
 
-    final groundRepo = ref.read(groundRepositoryProvider);
-    await groundRepo.updateGround(updated);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ground settings and slot timings updated successfully!',
+          ),
+          backgroundColor: AppColors.emerald,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
 
-    setState(() {
-      _selectedGround = updated;
-    });
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Ground settings and slot timings updated successfully!'),
-        backgroundColor: AppColors.emerald,
-      ),
+  Future<void> _handleAddPhoto(GroundModel? primaryGround) async {
+    if (ref.read(authProvider).user?.isDemo == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Demo data is read only. Sign in with your own account to make changes.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (primaryGround == null) return;
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
     );
+    if (picked == null) return;
+
+    try {
+      String imageUrl;
+      if (SupabaseConfig.isReady) {
+        final bytes = await picked.readAsBytes();
+        final ext = picked.name.contains('.')
+            ? picked.name.split('.').last
+            : 'jpg';
+        imageUrl = await SupabaseStorageService.instance.uploadGroundImage(
+          groundId: primaryGround.id,
+          bytes: bytes,
+          fileExtension: ext,
+        );
+      } else {
+        imageUrl = picked.path;
+      }
+
+      await ref
+          .read(groundRepositoryProvider)
+          .addGroundImage(primaryGround.id, imageUrl);
+      if (mounted) {
+        setState(() => _initializedGroundId = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ground photo uploaded!'),
+            backgroundColor: AppColors.emerald,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   Future<void> _handleDeleteGround() async {
@@ -345,13 +451,12 @@ class _OwnerGroundManagementScreenState
                       );
 
                       final groundRepo = ref.read(groundRepositoryProvider);
-                      await groundRepo.addGround(newGround);
+                      final savedGround = await groundRepo.addGround(newGround);
 
                       if (!ctx.mounted) return;
                       Navigator.pop(ctx);
                       setState(() {
-                        _selectedGround = newGround;
-                        _syncSelectedGround(newGround);
+                        _syncSelectedGround(savedGround);
                       });
 
                       if (mounted) {
@@ -554,7 +659,9 @@ class _OwnerGroundManagementScreenState
               color: AppColors.emerald,
               size: 24,
             ),
-            onPressed: () => _showAddGroundDialog(ownerId),
+            onPressed: authState.user?.isDemo == true
+                ? null
+                : () => _showAddGroundDialog(ownerId),
           ),
           IconButton(
             tooltip: 'Delete Ground',
@@ -563,7 +670,9 @@ class _OwnerGroundManagementScreenState
               color: AppColors.error,
               size: 24,
             ),
-            onPressed: _handleDeleteGround,
+            onPressed: authState.user?.isDemo == true
+                ? null
+                : _handleDeleteGround,
           ),
           IconButton(
             tooltip: 'Save Ground Details',
@@ -579,25 +688,21 @@ class _OwnerGroundManagementScreenState
       body: FutureBuilder<List<GroundModel>>(
         future: groundRepo.getGroundsByOwner(ownerId),
         builder: (context, snapshot) {
-          final grounds = snapshot.data ?? [];
-
-          // If no ground owned yet, fallback to all grounds for demo
-          final availableGrounds = grounds.isNotEmpty
-              ? grounds
-              : FakeDatabase.grounds;
-
-          if (_selectedGround == null && availableGrounds.isNotEmpty) {
-            _syncSelectedGround(availableGrounds.first);
-          } else if (_selectedGround != null &&
-              !availableGrounds.any((g) => g.id == _selectedGround!.id)) {
-            if (availableGrounds.isNotEmpty) {
-              _syncSelectedGround(availableGrounds.first);
-            }
-          }
-
+          final availableGrounds = snapshot.data ?? [];
           final primaryGround =
-              _selectedGround ??
-              (availableGrounds.isNotEmpty ? availableGrounds.first : null);
+              availableGrounds
+                  .where((g) => g.id == _selectedGround?.id)
+                  .firstOrNull ??
+              availableGrounds.firstOrNull;
+          if (primaryGround != null &&
+              _initializedGroundId != primaryGround.id) {
+            _syncSelectedGround(primaryGround);
+          }
+          if (snapshot.connectionState == ConnectionState.done &&
+              primaryGround == null) {
+            _selectedGround = null;
+            _initializedGroundId = null;
+          }
 
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -794,13 +899,7 @@ class _OwnerGroundManagementScreenState
                       _buildPhotoCard(AppAssets.groundFootballMargalla),
                       const SizedBox(width: 10),
                       InkWell(
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Device photo gallery opened'),
-                            ),
-                          );
-                        },
+                        onTap: () => _handleAddPhoto(primaryGround),
                         child: Container(
                           width: 90,
                           decoration: BoxDecoration(
@@ -869,6 +968,24 @@ class _OwnerGroundManagementScreenState
                 ),
                 const SizedBox(height: 12),
                 _buildFormField('Address', _addressController),
+                Row(
+                  children: [
+                    for (final entry in {
+                      'Latitude': _latitude,
+                      'Longitude': _longitude,
+                    }.entries)
+                      Expanded(
+                        child: TextField(
+                          controller: entry.value,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          decoration: InputDecoration(labelText: entry.key),
+                        ),
+                      ),
+                  ],
+                ),
 
                 const SizedBox(height: 24),
 
@@ -1038,7 +1155,9 @@ class _OwnerGroundManagementScreenState
   Widget _buildPhotoCard(String path) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
-      child: Image.asset(path, width: 120, height: 90, fit: BoxFit.cover),
+      child: path.startsWith('http')
+          ? Image.network(path, width: 120, height: 90, fit: BoxFit.cover)
+          : Image.asset(path, width: 120, height: 90, fit: BoxFit.cover),
     );
   }
 

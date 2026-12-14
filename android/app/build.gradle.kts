@@ -29,11 +29,18 @@ android {
         versionName = flutter.versionName
     }
 
+    val uploadKey = System.getenv("GZ_UPLOAD_STORE")
+    signingConfigs {
+        create("upload") {
+            if (!uploadKey.isNullOrBlank()) storeFile = file(uploadKey)
+            storePassword = System.getenv("GZ_UPLOAD_STORE_PASSWORD")
+            keyAlias = System.getenv("GZ_UPLOAD_ALIAS")
+            keyPassword = System.getenv("GZ_UPLOAD_KEY_PASSWORD")
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("upload")
         }
     }
 }

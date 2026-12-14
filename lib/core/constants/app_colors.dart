@@ -21,30 +21,30 @@ class AppColors {
   static const Color limeContainer = Color(0xFFECFCCB);
 
   // Backgrounds & Surfaces (Light)
-  static const Color backgroundLight = Color(0xFFF8FAFC);
+  static const Color backgroundLight = Color(0xFFF6F8EF);
   static const Color surfaceLight = Color(0xFFFFFFFF);
   static const Color surfaceSecondaryLight = Color(0xFFF1F5F9);
   static const Color surfaceContainerLow = Color(0xFFF8FAFC);
   static const Color cardLight = Color(0xFFFFFFFF);
-  static const Color borderLight = Color(0xFFE2E8F0);
+  static const Color borderLight = Color(0xFFDDE3D0);
   static const Color borderLightFocus = Color(0xFF10B981);
 
   // Backgrounds & Surfaces (Dark)
-  static const Color backgroundDark = Color(0xFF0B1120);
-  static const Color surfaceDark = Color(0xFF0F172A);
+  static const Color backgroundDark = Color(0xFF0B1220);
+  static const Color surfaceDark = Color(0xFF16203A);
   static const Color surfaceSecondaryDark = Color(0xFF1E293B);
   static const Color cardDark = Color(0xFF1E293B);
-  static const Color borderDark = Color(0xFF334155);
+  static const Color borderDark = Color(0xFF24304D);
   static const Color borderDarkFocus = Color(0xFF10B981);
 
   // Typography / Text Colors
-  static const Color textPrimaryLight = Color(0xFF0F172A);
-  static const Color textSecondaryLight = Color(0xFF64748B);
-  static const Color textMutedLight = Color(0xFF94A3B8);
+  static const Color textPrimaryLight = Color(0xFF0B1220);
+  static const Color textSecondaryLight = Color(0xFF5B6577);
+  static const Color textMutedLight = Color(0xFF526277);
 
-  static const Color textPrimaryDark = Color(0xFFF8FAFC);
-  static const Color textSecondaryDark = Color(0xFF94A3B8);
-  static const Color textMutedDark = Color(0xFF64748B);
+  static const Color textPrimaryDark = Color(0xFFF2F5FA);
+  static const Color textSecondaryDark = Color(0xFFA3AEC2);
+  static const Color textMutedDark = Color(0xFFA3AEC2);
 
   // Semantic Status Colors
   static const Color success = Color(0xFF10B981);

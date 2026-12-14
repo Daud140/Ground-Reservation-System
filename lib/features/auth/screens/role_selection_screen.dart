@@ -5,11 +5,20 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/user_model.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../shared/widgets/runner_illustration.dart';
 import '../../shared/widgets/stadium_illustration.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
-  const RoleSelectionScreen({super.key});
+  const RoleSelectionScreen({
+    super.key,
+    this.onChoose,
+    this.onCancel,
+    this.busy = false,
+  });
+  final Future<void> Function(UserRole)? onChoose;
+  final Future<void> Function()? onCancel;
+  final bool busy;
 
   @override
   State<RoleSelectionScreen> createState() => _RoleSelectionScreenState();
@@ -18,9 +27,25 @@ class RoleSelectionScreen extends StatefulWidget {
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   UserRole _selectedRole = UserRole.customer;
 
+  Future<void> _submit(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppErrorHandler.friendlyMessage(error))),
+      );
+    }
+  }
+
   void _proceedWithRole() {
+    if (widget.onChoose != null) {
+      _submit(() => widget.onChoose!(_selectedRole));
+      return;
+    }
+    // Pass selected role to Login/SignUp screen via query parameter
     final roleParam = _selectedRole == UserRole.owner ? 'owner' : 'customer';
-    context.go('${AppRoutes.login}?role=$roleParam&tab=signup');
+    context.push('${AppRoutes.login}?role=$roleParam&tab=signup');
   }
 
   @override
@@ -46,7 +71,18 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
             color: textColor,
             size: 20,
           ),
-          onPressed: () => context.go(AppRoutes.onboarding),
+          tooltip: widget.onCancel == null ? 'Back' : 'Sign out',
+          onPressed: widget.busy
+              ? null
+              : () {
+                  if (widget.onCancel != null) {
+                    _submit(widget.onCancel!);
+                  } else {
+                    context.canPop()
+                        ? context.pop()
+                        : context.go(AppRoutes.onboarding);
+                  }
+                },
         ),
         actions: [
           Container(
@@ -60,7 +96,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               border: Border.all(color: borderColor),
             ),
             child: Text(
-              'Step 1 of 3',
+              widget.onChoose == null ? 'Step 1 of 3' : 'Final step',
               style: TextStyle(
                 color: textColor,
                 fontSize: 12,
@@ -95,7 +131,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Choose your primary goal to customize your experience',
+                      widget.onChoose == null
+                          ? 'Choose your primary goal to customize your experience'
+                          : 'Choose carefully. Your account role cannot be changed later.',
                       style: TextStyle(
                         fontSize: 14,
                         color: subtextColor,
@@ -168,27 +206,29 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                       color: Colors.white,
                       size: 18,
                     ),
+                    isLoading: widget.busy,
                     onPressed: _proceedWithRole,
                   ),
                   const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () {
-                      final roleParam = _selectedRole == UserRole.owner
-                          ? 'owner'
-                          : 'customer';
-                      context.go(
-                        '${AppRoutes.login}?role=$roleParam&tab=login',
-                      );
-                    },
-                    child: const Text(
-                      'Have specific credentials? Sign In / Sign Up',
-                      style: TextStyle(
-                        color: AppColors.textSecondaryLight,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                  if (widget.onChoose == null)
+                    TextButton(
+                      onPressed: () {
+                        final roleParam = _selectedRole == UserRole.owner
+                            ? 'owner'
+                            : 'customer';
+                        context.go(
+                          '${AppRoutes.login}?role=$roleParam&tab=login',
+                        );
+                      },
+                      child: const Text(
+                        'Have specific credentials? Sign In / Sign Up',
+                        style: TextStyle(
+                          color: AppColors.textSecondaryLight,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

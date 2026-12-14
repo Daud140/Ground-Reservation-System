@@ -1,3 +1,5 @@
+import '../../features/booking/models/slot_availability.dart';
+
 import 'dart:convert';
 
 import 'package:hive/hive.dart';
@@ -8,6 +10,12 @@ import '../demo/fake_database.dart';
 
 /// Abstract contract for Bookings and Reservations
 abstract class BookingRepository {
+  Future<SlotAvailability> availability({
+    required String groundId,
+    required String date,
+    required String courtName,
+    required String? customerId,
+  });
   Future<List<BookingModel>> getAllBookings();
   Future<List<BookingModel>> getBookingsForCustomer(String customerId);
   Future<List<BookingModel>> getBookingsForOwner(String ownerId);
@@ -15,12 +23,21 @@ abstract class BookingRepository {
     String groundId,
     String date,
   );
+  Future<Set<String>> getBookedSlotsForDate({
+    required String groundId,
+    required String date,
+    String? courtName,
+  });
   Future<bool> isSlotAvailable({
     required String groundId,
     required String date,
     required String timeSlot,
+    String? courtName,
   });
-  Future<BookingModel> createBooking(BookingModel booking);
+  Future<BookingModel> createBooking(
+    BookingModel booking, {
+    String courtName = 'Pitch A (5v5)',
+  });
   Future<void> updateBookingStatus(String bookingId, BookingStatus newStatus);
   Future<void> cancelBooking(String bookingId);
   Future<double> getOwnerRevenue(String ownerId);
@@ -82,29 +99,71 @@ class MockBookingRepository implements BookingRepository {
   }
 
   @override
+  Future<Set<String>> getBookedSlotsForDate({
+    required String groundId,
+    required String date,
+    String? courtName,
+  }) async {
+    final bookings = await getBookingsForGroundAndDate(groundId, date);
+    return bookings
+        .where((b) => courtName == null || courtName == b.courtName)
+        .where(
+          (b) =>
+              b.status == BookingStatus.pending ||
+              b.status == BookingStatus.confirmed,
+        )
+        .map((b) => b.timeSlot)
+        .toSet();
+  }
+
+  @override
+  Future<SlotAvailability> availability({
+    required String groundId,
+    required String date,
+    required String courtName,
+    required String? customerId,
+  }) async {
+    final active = (await getBookingsForGroundAndDate(groundId, date)).where(
+      (b) =>
+          b.courtName == courtName &&
+          (b.status == BookingStatus.confirmed ||
+              b.status == BookingStatus.pending),
+    );
+    return SlotAvailability(
+      active.map((b) => b.timeSlot).toSet(),
+      active
+          .where((b) => b.customerId == customerId)
+          .map((b) => b.timeSlot)
+          .toSet(),
+    );
+  }
+
+  @override
   Future<bool> isSlotAvailable({
     required String groundId,
     required String date,
     required String timeSlot,
+    String? courtName,
   }) async {
-    final bookings = await getBookingsForGroundAndDate(groundId, date);
-    // Any active booking (pending or confirmed) blocks the slot
-    final conflict = bookings.any(
-      (b) =>
-          b.timeSlot == timeSlot &&
-          (b.status == BookingStatus.pending ||
-              b.status == BookingStatus.confirmed),
+    final booked = await getBookedSlotsForDate(
+      groundId: groundId,
+      date: date,
+      courtName: courtName,
     );
-    return !conflict;
+    return !SlotAvailability(booked, {}).blocked(timeSlot);
   }
 
   @override
-  Future<BookingModel> createBooking(BookingModel booking) async {
+  Future<BookingModel> createBooking(
+    BookingModel booking, {
+    String courtName = 'Pitch A (5v5)',
+  }) async {
     // 1. Strict Double Booking Validation Check
     final available = await isSlotAvailable(
       groundId: booking.groundId,
       date: booking.date,
       timeSlot: booking.timeSlot,
+      courtName: courtName,
     );
 
     if (!available) {
@@ -114,17 +173,18 @@ class MockBookingRepository implements BookingRepository {
     }
 
     // 2. Persist in FakeDatabase
-    FakeDatabase.instance.createBooking(booking);
+    final saved = booking.copyWith(courtName: courtName);
+    FakeDatabase.instance.createBooking(saved);
 
     // 3. Persist to Hive if open
     try {
       if (Hive.isBoxOpen(HiveBoxes.bookingsBox)) {
         final bookingsBox = Hive.box(HiveBoxes.bookingsBox);
-        await bookingsBox.put(booking.id, jsonEncode(booking.toJson()));
+        await bookingsBox.put(saved.id, jsonEncode(saved.toJson()));
       }
     } catch (_) {}
 
-    return booking;
+    return saved;
   }
 
   @override
